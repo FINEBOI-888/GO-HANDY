@@ -21,7 +21,7 @@ export default function LoginScreen() {
         <Text style={s.label}>Email address</Text><View style={s.field}><Feather name="mail" size={17} color="#8A9991"/><TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor="#9AA69F" autoCapitalize="none" keyboardType="email-address" style={s.input}/></View>
         <Text style={s.label}>Password</Text><View style={s.field}><Feather name="lock" size={17} color="#8A9991"/><TextInput value={password} onChangeText={setPassword} placeholder="Enter your password" placeholderTextColor="#9AA69F" secureTextEntry={!showPassword} style={s.input}/><Pressable onPress={()=>setShowPassword(!showPassword)}><Feather name={showPassword?'eye-off':'eye'} size={17} color="#8A9991"/></Pressable></View>
         {mode==='login' && <Pressable style={s.forgot}><Text style={s.forgotText}>Forgot password?</Text></Pressable>}
-        <Pressable style={s.primary} onPress={()=>router.replace('/')}><Text style={s.primaryText}>{mode==='login'?'Log in':'Create account'}</Text><Feather name="arrow-right" size={17} color={DARK}/></Pressable>
+        <Pressable style={s.primary} onPress={()=>router.replace('/home')}><Text style={s.primaryText}>'Open marketplace preview'</Text><Feather name="arrow-right" size={17} color={DARK}/></Pressable>
         <Text style={s.disclaimer}>Preview only: account creation, password reset and secure sign-in will be connected to the authentication service before launch. Do not enter a real password here yet.</Text>
         <Text style={s.terms}>By continuing, you agree to Go Handy’s Terms of Service and Privacy Policy.</Text>
       </View>
