@@ -1,0 +1,34 @@
+import { Link } from 'expo-router';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { ScrollView, StyleSheet, Text, TextInput, View, Pressable, StatusBar } from 'react-native';
+
+const GREEN = '#075B3B';
+const DARK = '#12372B';
+const ORANGE = '#F58A24';
+const categories = [
+  ['Electrical','flash','#FFF0D9','#D98213'],['Plumbing','water','#E3F3FF','#2685C7'],
+  ['Carpentry','hammer','#F8EBDD','#A86B32'],['Cleaning','broom','#E8F6ED','#32945A'],
+  ['Painting','format-paint','#F5E9FF','#8951B8'],['AC Repair','air-conditioner','#E5F4F4','#258B91'],
+  ['Moving','truck-fast','#FDE9E9','#C65C5C'],['More','dots-horizontal','#EEF1EF','#52635A'],
+];
+function SectionTitle({title,action}:{title:string;action?:string}) {
+ return <View style={s.sectionHead}><Text style={s.sectionTitle}>{title}</Text>{action ? <Text style={s.seeAll}>{action}</Text> : null}</View>;
+}
+function ProviderCard({initials,name,trade,rating,price,tone}:any) {
+ return <View style={s.providerCard}><View style={[s.avatar,{backgroundColor:tone}]}><Text style={s.avatarText}>{initials}</Text></View><View style={{flex:1}}><Text style={s.providerName}>{name}</Text><Text style={s.providerTrade}>{trade}</Text><Text style={s.rating}>★ {rating} · Sample listing</Text></View><Text style={s.price}>{price}</Text></View>;
+}
+export default function HomeScreen() {
+ return <View style={s.screen}><StatusBar barStyle="dark-content" backgroundColor="#F7FAF8"/><ScrollView contentContainerStyle={s.content}>
+ <View style={s.topbar}><View style={s.brandRow}><View style={s.brandMark}><MaterialCommunityIcons name="home-variant" size={21} color="#fff"/></View><Text style={s.brand}>Go <Text style={{color:ORANGE}}>Handy</Text></Text></View><Text style={s.location}>⌖ Lagos, Nigeria</Text></View>
+ <Text style={s.eyebrow}>THURSDAY, 17 DECEMBER</Text><Text style={s.greeting}>Good morning 👋</Text><Text style={s.subGreeting}>What can we help you get done?</Text>
+ <View style={s.searchBox}><Feather name="search" size={19} color="#819088"/><TextInput placeholder="Search for a service or artisan" placeholderTextColor="#9AA69F" style={s.searchInput}/></View>
+ <View style={s.hero}><Text style={s.heroPill}>YOUR HOME, IN GOOD HANDS</Text><Text style={s.heroTitle}>Reliable help. Right at your door.</Text><Text style={s.heroCopy}>Book trusted local professionals with confidence.</Text><Link href="/customer" asChild><Pressable style={s.heroButton}><Text style={s.heroButtonText}>Find a professional ↗</Text></Pressable></Link></View>
+ <SectionTitle title="Browse services" action="See all"/><View style={s.categoryGrid}>{categories.map(([name,icon,color,tint])=><Pressable key={name} style={s.category} onPress={()=>{}}><View style={[s.categoryIcon,{backgroundColor:color}]}><MaterialCommunityIcons name={icon as any} size={24} color={tint}/></View><Text style={s.categoryName}>{name}</Text></Pressable>)}</View>
+ <SectionTitle title="Recommended near you"/><ProviderCard initials="BE" name="Bright Electrics" trade="Electrical · Repairs & installations" rating="4.9 (128)" price="₦8,000" tone="#E2F1E8"/><ProviderCard initials="RP" name="Rivers Plumbing Co." trade="Plumbing · Leak & pipe repairs" rating="4.8 (96)" price="₦6,500" tone="#E2EFF9"/>
+ <View style={s.providerCta}><Text style={s.ctaTitle}>Are you a skilled professional?</Text><Text style={s.ctaCopy}>Join Go Handy and grow your business.</Text><Link href="/provider" style={s.ctaLink}>Join →</Link></View>
+ <Text style={s.footer}>GO HANDY · TRUSTED SERVICES ACROSS NIGERIA</Text>
+ </ScrollView><View style={s.tabbar}><Text style={s.tabActive}>⌂ Home</Text><Link href="/customer" style={s.tab}>Explore</Link><Link href="/customer" style={s.tab}>Bookings</Link><Link href="/provider" style={s.tab}>Account</Link></View></View>;
+}
+const s=StyleSheet.create({
+ screen:{flex:1,backgroundColor:'#F7FAF8'},content:{paddingHorizontal:20,paddingTop:20,paddingBottom:24},topbar:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:26},brandRow:{flexDirection:'row',alignItems:'center',gap:8},brandMark:{height:34,width:34,borderRadius:11,backgroundColor:GREEN,alignItems:'center',justifyContent:'center'},brand:{fontSize:21,fontWeight:'900',color:DARK},location:{fontSize:11,fontWeight:'700',color:GREEN},eyebrow:{fontSize:9,fontWeight:'800',letterSpacing:1.3,color:'#8A9991'},greeting:{fontSize:25,fontWeight:'900',color:DARK,marginTop:5},subGreeting:{fontSize:13,color:'#75847D',marginTop:4,marginBottom:18},searchBox:{height:52,backgroundColor:'#fff',borderRadius:15,borderWidth:1,borderColor:'#E7EEE9',flexDirection:'row',alignItems:'center',paddingHorizontal:15,gap:10,marginBottom:18},searchInput:{flex:1,fontSize:13,color:DARK},hero:{backgroundColor:GREEN,borderRadius:22,padding:20,marginBottom:25},heroPill:{fontSize:8,fontWeight:'900',letterSpacing:1,color:'#D4F1DD'},heroTitle:{fontSize:25,fontWeight:'900',lineHeight:30,color:'#fff',marginTop:12},heroCopy:{fontSize:12,color:'#D7E9DE',lineHeight:18,marginTop:7},heroButton:{marginTop:14,backgroundColor:'#F6A13B',borderRadius:10,padding:12,alignSelf:'flex-start'},heroButtonText:{fontSize:11,fontWeight:'900',color:DARK},sectionHead:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:14},sectionTitle:{fontSize:17,fontWeight:'900',color:DARK},seeAll:{fontSize:11,fontWeight:'800',color:GREEN},categoryGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',marginBottom:25},category:{width:'23%',alignItems:'center',marginBottom:15},categoryIcon:{width:57,height:57,borderRadius:18,alignItems:'center',justifyContent:'center',marginBottom:7},categoryName:{fontSize:10,fontWeight:'700',color:'#52635A'},providerCard:{backgroundColor:'#fff',borderRadius:17,padding:12,flexDirection:'row',alignItems:'center',gap:10,marginBottom:10,borderWidth:1,borderColor:'#EAF0EC'},avatar:{width:47,height:47,borderRadius:15,alignItems:'center',justifyContent:'center'},avatarText:{fontSize:14,fontWeight:'900',color:GREEN},providerName:{fontSize:12,fontWeight:'900',color:DARK},providerTrade:{fontSize:9,color:'#75847D',marginTop:3},rating:{fontSize:9,color:DARK,marginTop:5},price:{fontSize:11,fontWeight:'900',color:GREEN},providerCta:{marginTop:12,backgroundColor:'#EAF3ED',borderRadius:16,padding:15},ctaTitle:{fontSize:12,fontWeight:'900',color:DARK},ctaCopy:{fontSize:10,color:'#75847D',marginTop:4},ctaLink:{fontSize:11,fontWeight:'900',color:GREEN,marginTop:8},footer:{textAlign:'center',fontSize:8,fontWeight:'800',letterSpacing:1,color:'#A4B0A9',paddingVertical:24},tabbar:{height:60,backgroundColor:'#fff',borderTopWidth:1,borderTopColor:'#E8EEE9',flexDirection:'row',alignItems:'center',justifyContent:'space-around'},tab:{fontSize:10,color:'#8A9890'},tabActive:{fontSize:10,color:GREEN,fontWeight:'900'}
+});
