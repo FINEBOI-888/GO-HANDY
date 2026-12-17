@@ -5,7 +5,7 @@ export default function RootLayout() {
   return (
     <>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F7F8FA' } }} />
+      <Stack initialRouteName="login" screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F7F8FA' } }} />
     </>
   );
 }
