@@ -1,0 +1,26 @@
+-- Go Handy initial schema. Apply in the Supabase SQL editor.
+create extension if not exists pgcrypto;
+create type public.account_role as enum ('customer', 'provider', 'admin');
+create type public.booking_status as enum ('requested','accepted','declined','cancelled','in_progress','completed','disputed');
+create table public.profiles (id uuid primary key references auth.users(id) on delete cascade, role public.account_role not null, full_name text not null, phone text unique, avatar_url text, city text, state text, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+create table public.provider_services (id uuid primary key default gen_random_uuid(), provider_id uuid not null references public.profiles(id) on delete cascade, service_name text not null, description text, base_price_ngn numeric(12,2) check (base_price_ngn >= 0), service_area text[] not null default '{}', is_active boolean not null default true, created_at timestamptz not null default now());
+create table public.bookings (id uuid primary key default gen_random_uuid(), customer_id uuid not null references public.profiles(id), provider_id uuid not null references public.profiles(id), service_id uuid references public.provider_services(id), scheduled_at timestamptz, address text not null, notes text, quoted_amount_ngn numeric(12,2) check (quoted_amount_ngn >= 0), status public.booking_status not null default 'requested', created_at timestamptz not null default now(), updated_at timestamptz not null default now(), check (customer_id <> provider_id));
+create table public.reviews (id uuid primary key default gen_random_uuid(), booking_id uuid not null unique references public.bookings(id) on delete cascade, customer_id uuid not null references public.profiles(id), provider_id uuid not null references public.profiles(id), rating smallint not null check (rating between 1 and 5), comment text, created_at timestamptz not null default now());
+create table public.notifications (id uuid primary key default gen_random_uuid(), user_id uuid not null references public.profiles(id) on delete cascade, title text not null, body text not null, read_at timestamptz, created_at timestamptz not null default now());
+alter table public.profiles enable row level security;
+alter table public.provider_services enable row level security;
+alter table public.bookings enable row level security;
+alter table public.reviews enable row level security;
+alter table public.notifications enable row level security;
+create policy "profiles readable by authenticated users" on public.profiles for select to authenticated using (true);
+create policy "users create own profile" on public.profiles for insert to authenticated with check (id = auth.uid());
+create policy "users update own profile" on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+create policy "active services are public" on public.provider_services for select using (is_active = true or provider_id = auth.uid());
+create policy "providers manage own services" on public.provider_services for all to authenticated using (provider_id = auth.uid()) with check (provider_id = auth.uid());
+create policy "booking participants can read" on public.bookings for select to authenticated using (customer_id = auth.uid() or provider_id = auth.uid());
+create policy "customers create own bookings" on public.bookings for insert to authenticated with check (customer_id = auth.uid());
+create policy "participants update bookings" on public.bookings for update to authenticated using (customer_id = auth.uid() or provider_id = auth.uid()) with check (customer_id = auth.uid() or provider_id = auth.uid());
+create policy "reviews are public to read" on public.reviews for select using (true);
+create policy "customers create reviews" on public.reviews for insert to authenticated with check (customer_id = auth.uid());
+create policy "users read own notifications" on public.notifications for select to authenticated using (user_id = auth.uid());
+create policy "users update own notifications" on public.notifications for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
