@@ -19,8 +19,13 @@ export default function ExploreScreen(){
     ? await supabase.rpc('get_public_provider_profiles',{p_provider_ids:ids})
     : {data:[],error:null};
   if(profilesError){if(alive){setError(profilesError.message);setLoading(false);}return;}
-  const map=new Map((profiles||[]).map((p:any)=>[p.id,p]));
-  if(alive){setServices(rows.map(x=>({...x,profile:map.get(x.provider_id)})));setLoading(false);}
+  const map = new Map<string, PublicProvider>();
+  (profiles || []).forEach((provider: PublicProvider) => map.set(provider.id, provider));
+  if (alive) {
+    const merged: Service[] = rows.map(row => ({ ...row, profile: map.get(row.provider_id) }));
+    setServices(merged);
+    setLoading(false);
+  }
  }void load();return()=>{alive=false;};},[]);
  const visible=useMemo(()=>services.filter(x=>(category==='All'||x.service_name.toLowerCase()===category.toLowerCase())&&(!query.trim()||[x.service_name,x.description||'',x.profile?.full_name||'',x.profile?.city||'',x.profile?.state||''].join(' ').toLowerCase().includes(query.trim().toLowerCase()))),[services,category,query]);
  return <View style={s.page}><View style={s.header}><Link href="/home" style={s.back}>‹ Home</Link><Text style={s.kicker}>GO HANDY · DISCOVER</Text><Text style={s.title}>Find your professional</Text><Text style={s.sub}>Explore services published by Go Handy artisans.</Text>
