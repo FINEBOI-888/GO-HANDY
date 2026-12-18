@@ -123,21 +123,6 @@ export default function ProviderScreen() {
     else { Alert.alert('Arrival confirmed','Ask the customer to confirm and start the free twenty-minute assessment.'); await load(); }
   }
 
-  async function submitQuote(id:string) {
-    if (!supabase) return;
-    const price = Number(amount[id]);
-    const duration = Number(minutes[id]);
-    if (!diagnosis[id]?.trim() || !Number.isFinite(price) || price < 0 || !Number.isInteger(duration) || duration <= 0) {
-      Alert.alert('Complete the quote','Enter the diagnosis, a valid amount and estimated completion minutes.');
-      return;
-    }
-    const {error} = await supabase.rpc('submit_booking_quote',{
-      p_booking_id:id,p_diagnosis:diagnosis[id].trim(),p_quote_amount_ngn:price,
-      p_quote_notes:notes[id] || '',p_estimated_completion_minutes:duration
-    });
-    if (error) Alert.alert('Could not submit quote',error.message);
-    else { Alert.alert('Quote submitted','The customer can review and approve the quote in their bookings.'); await load(); }
-  }
 
   return <ScrollView style={s.page} contentContainerStyle={s.content}>
     <Link href="/home" style={s.back}>‹  Back to home</Link>
