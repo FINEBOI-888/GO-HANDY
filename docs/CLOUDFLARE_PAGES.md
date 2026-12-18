@@ -24,6 +24,10 @@ Set these under the Worker's build variables and secrets so Expo can include the
 
 These are build-time values. Never add the Supabase service-role key or the OpenAI API key to `EXPO_PUBLIC_*` values or the browser bundle.
 
+## First build after setup
+
+After changing and saving the production branch or build configuration in Cloudflare, push a new commit to `deploy/cloudflare-pages` to trigger the first build with those settings. Cloudflare applies saved build settings to the next build.
+
 ## Important scope
 
 This deployment is a web preview of the Expo frontend. It does not deploy the Express server. The AI request API needs a separate server runtime and server-side secrets. The secured agent-report reading Edge Function remains hosted by Supabase.
