@@ -191,7 +191,7 @@ export default function ProfileScreen() {
 
           <View style={s.panel}>
             <Text style={s.section}>Your activity</Text>
-            <View style={s.row}><Text style={s.metric}>Total spent on completed jobs</Text><Text style={s.metricValue}>₦{stats.spent.toLocaleString('en-NG')}</Text></View>
+            <View style={s.row}><Text style={s.metric}>Completed quote value</Text><Text style={s.metricValue}>₦{stats.spent.toLocaleString('en-NG')}</Text></View>
             <View style={s.row}><Text style={s.metric}>Most-used service</Text><Text style={s.metricValue}>{stats.topCategory}</Text></View>
             <Text style={s.note}>Figures are calculated from your completed bookings and recorded artisan ratings.</Text>
           </View>
