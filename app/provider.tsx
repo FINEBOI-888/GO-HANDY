@@ -42,8 +42,9 @@ export default function ProviderScreen() {
   useEffect(() => {
     load();
     if (!supabase) return;
-    const channel = supabase.channel('artisan-bookings').on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => { load(); }).subscribe();
-    return () => { supabase.removeChannel(channel); locationWatch.current?.remove(); locationWatch.current = null; };
+    const client = supabase;
+    const channel = client.channel('artisan-bookings').on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => { load(); }).subscribe();
+    return () => { client.removeChannel(channel); locationWatch.current?.remove(); locationWatch.current = null; };
   },[load]);
 
   async function addService() {
@@ -101,15 +102,16 @@ export default function ProviderScreen() {
 
   async function startLiveTracking(id:string) {
     if (!supabase) return;
+    const client = supabase;
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!permission.granted) throw new Error('Allow location access to share your journey with the customer.');
       const first = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      const initial = await supabase.rpc('update_booking_provider_location', { p_booking_id:id, p_latitude:first.coords.latitude, p_longitude:first.coords.longitude });
+      const initial = await client.rpc('update_booking_provider_location', { p_booking_id:id, p_latitude:first.coords.latitude, p_longitude:first.coords.longitude });
       if (initial.error) throw initial.error;
       locationWatch.current?.remove();
       locationWatch.current = await Location.watchPositionAsync({ accuracy:Location.Accuracy.High, timeInterval:10000, distanceInterval:25 }, async position => {
-        const result = await supabase.rpc('update_booking_provider_location', { p_booking_id:id, p_latitude:position.coords.latitude, p_longitude:position.coords.longitude });
+        const result = await client.rpc('update_booking_provider_location', { p_booking_id:id, p_latitude:position.coords.latitude, p_longitude:position.coords.longitude });
         if (result.error) console.warn('Location update failed', result.error.message);
       });
       Alert.alert('Live tracking started', 'Your location will update during this accepted job while this screen remains active.');
