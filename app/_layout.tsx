@@ -11,25 +11,53 @@ export default function RootLayout() {
   useEffect(() => {
     if (!supabase) return;
     let active = true;
-    const redirectForSession = async (userId: string) => {
-      const destination = await getAccountHomeRoute(userId);
-      if (active && (pathname === '/login' || pathname === '/' || pathname === '/index')) {
-        router.replace(destination);
+
+    const routeUser = async (userId: string) => {
+      try {
+        const destination = await getAccountHomeRoute(userId);
+        if (!active) return;
+
+        if (pathname === '/' || pathname === '/index' || pathname === '/login') {
+          router.replace(destination);
+          return;
+        }
+
+        if ((pathname === '/provider' || pathname === '/artisan-profile') && destination !== '/provider') {
+          router.replace(destination);
+          return;
+        }
+
+        if (pathname === '/provider-onboarding' && destination === '/provider') {
+          router.replace('/provider');
+        }
+      } catch (error) {
+        console.warn('Could not determine Go Handy account route', error);
       }
     };
 
     void supabase.auth.getSession().then(({ data, error }) => {
       if (!active || error) return;
-      if (!data.session && pathname !== '/login' && pathname !== '/') router.replace('/login');
-      if (data.session) void redirectForSession(data.session.user.id);
+      if (!data.session) {
+        if (pathname !== '/login' && pathname !== '/' && pathname !== '/index') {
+          router.replace('/login');
+        }
+        return;
+      }
+      void routeUser(data.session.user.id);
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-      if (!session && pathname !== '/login' && pathname !== '/') router.replace('/login');
-      if (session && pathname === '/login') {
-        // Defer the profile lookup until after the auth callback returns.
-        Promise.resolve().then(() => { if (active) void redirectForSession(session.user.id); });
+      if (!session) {
+        if (pathname !== '/login' && pathname !== '/' && pathname !== '/index') {
+          router.replace('/login');
+        }
+        return;
+      }
+      if (pathname === '/login' || pathname === '/' || pathname === '/index') {
+        Promise.resolve().then(() => {
+          if (active) void routeUser(session.user.id);
+        });
       }
     });
 
