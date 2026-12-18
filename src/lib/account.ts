@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 
-export type AccountHomeRoute = '/home' | '/provider' | '/provider-onboarding';
+export type AccountHomeRoute = '/home' | '/provider' | '/provider-onboarding' | '/admin-provider-review';
 
 export async function getAccountHomeRoute(userId: string): Promise<AccountHomeRoute> {
   if (!supabase) return '/home';
@@ -13,6 +13,8 @@ export async function getAccountHomeRoute(userId: string): Promise<AccountHomeRo
 
   if (profileError) throw profileError;
   if (applicationError) throw applicationError;
+
+  if (profile?.role === 'admin') return '/admin-provider-review';
 
   if (profile?.role === 'provider' && profile.provider_status === 'approved') {
     return '/provider';
