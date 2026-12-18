@@ -89,17 +89,3 @@ create policy "users delete own profile avatars" on storage.objects
   for delete to authenticated using (
     bucket_id = 'profile-avatars' and (storage.foldername(name))[1] = auth.uid()::text
   );
-
--- Applicants can replace/remove their own documents while an application is editable.
-drop policy if exists "applicants delete own draft verification files" on storage.objects;
-create policy "applicants delete own draft verification files" on storage.objects
-  for delete to authenticated using (
-    bucket_id = 'provider-verification'
-    and (storage.foldername(name))[1] = auth.uid()::text
-    and exists (
-      select 1 from public.provider_applications a
-      where a.user_id = auth.uid()
-        and a.status in ('draft','needs_more_information')
-        and a.id::text = (storage.foldername(name))[2]
-    )
-  );
