@@ -22,6 +22,11 @@ export default function RootLayout() {
           return;
         }
 
+        if (pathname === '/admin-provider-review' && destination !== '/admin-provider-review') {
+          router.replace(destination);
+          return;
+        }
+
         if ((pathname === '/provider' || pathname === '/artisan-profile') && destination !== '/provider') {
           router.replace(destination);
           return;
