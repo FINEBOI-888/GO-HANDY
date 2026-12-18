@@ -265,3 +265,15 @@ begin
     alter publication supabase_realtime add table public.bookings;
   end if;
 end $$;
+
+create or replace function public.get_booking_service_address(p_booking_id uuid)
+returns text language sql security definer set search_path = public as $$
+  select d.service_address
+  from public.booking_private_details d
+  join public.bookings b on b.id = d.booking_id
+  where d.booking_id = p_booking_id
+    and (b.customer_id = auth.uid() or b.provider_id = auth.uid())
+    and (b.customer_id = auth.uid() or (b.provider_id = auth.uid() and b.accepted_at is not null));
+$$;
+revoke all on function public.get_booking_service_address(uuid) from public;
+grant execute on function public.get_booking_service_address(uuid) to authenticated;
