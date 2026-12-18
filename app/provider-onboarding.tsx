@@ -104,9 +104,17 @@ export default function ProviderOnboardingScreen() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const isEditable = !application || ['draft', 'needs_more_information'].includes(application.status);
-  const completedDocuments = new Set(documents.filter(d => ['submitted', 'under_review', 'accepted'].includes(d.status)).map(d => d.document_type));
-  const missingRequired = REQUIRED_DOCS.filter(d => !completedDocuments.has(d.key));
+  const isEditable = !application || ['draft', 'needs_more_information', 'rejected'].includes(application.status);
+  const latestDocumentByType = new Map<string, ProviderDocument>();
+  documents.forEach(document => {
+    if (!latestDocumentByType.has(document.document_type)) latestDocumentByType.set(document.document_type, document);
+  });
+  const completedDocuments = new Set(
+    [...latestDocumentByType.entries()]
+      .filter(([, document]) => ['submitted', 'under_review', 'accepted'].includes(document.status))
+      .map(([documentType]) => documentType)
+  );
+  const missingRequired = REQUIRED_DOCS.filter(document => !completedDocuments.has(document.key));
 
   function validateForm() {
     const years = Number(experienceYears);
@@ -259,6 +267,7 @@ export default function ProviderOnboardingScreen() {
           <Text style={s.statusLabel}>APPLICATION STATUS</Text>
           <Text style={s.statusValue}>{statusText[application?.status || 'draft'] || 'Draft'}</Text>
           {application?.review_notes ? <Text style={s.reviewNotes}>Review note: {application.review_notes}</Text> : null}
+          {application?.status === 'rejected' ? <Text style={s.reviewNotes}>You can update your details and replace documents, then submit the application again.</Text> : null}
           <Text style={s.statusHint}>Your account remains a customer account until Go Handy approves your application.</Text>
         </View>
 
@@ -293,7 +302,7 @@ export default function ProviderOnboardingScreen() {
           <Text style={s.section}>Verification documents</Text>
           <Text style={s.documentIntro}>Files are private. Only you and authorised Go Handy reviewers can access them. PDF, JPG, PNG and WEBP are accepted, up to 10 MB each.</Text>
           {REQUIRED_DOCS.map(doc => {
-            const latest = documents.find(x => x.document_type === doc.key);
+            const latest = latestDocumentByType.get(doc.key);
             return <View key={doc.key} style={s.documentRow}>
               <View style={{ flex: 1 }}>
                 <Text style={s.documentTitle}>{doc.label}</Text>
