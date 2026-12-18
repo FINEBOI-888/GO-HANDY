@@ -19,6 +19,7 @@ export default function ProviderScreen() {
   const [basePrice,setBasePrice] = useState('');
   const [userId,setUserId] = useState<string|null>(null);
   const [acceptedJobs,setAcceptedJobs] = useState<any[]>([]);
+  const [approved,setApproved] = useState<boolean | null>(null);
   const locationWatch = useRef<Location.LocationSubscription | null>(null);
 
   const load = useCallback(async () => {
@@ -26,6 +27,10 @@ export default function ProviderScreen() {
     const {data:auth} = await supabase.auth.getUser();
     if (!auth.user) return;
     setUserId(auth.user.id);
+    const {data:profile} = await supabase.from('profiles').select('role,provider_status').eq('id',auth.user.id).maybeSingle();
+    const isApproved = profile?.role === 'provider' && profile?.provider_status === 'approved';
+    setApproved(isApproved);
+    if (!isApproved) { setServices([]); setJobs([]); setAcceptedJobs([]); return; }
     const {data:serviceData} = await supabase.from('provider_services').select('*').eq('provider_id',auth.user.id);
     setServices(serviceData || []);
     const {data:jobData,error} = await supabase.from('bookings')
@@ -148,6 +153,18 @@ export default function ProviderScreen() {
     else { Alert.alert('Arrival confirmed','Ask the customer to confirm and start the free twenty-minute assessment.'); await load(); }
   }
 
+
+  if (approved !== true) return <ScrollView style={s.page} contentContainerStyle={s.content}>
+    <Link href="/home" style={s.back}>‹  Back to home</Link>
+    <Text style={s.kicker}>GO HANDY · PROVIDER VERIFICATION</Text>
+    <Text style={s.title}>Your provider account needs approval.</Text>
+    <Text style={s.subtitle}>Customers can only see and book providers whose identity and trade documents have been reviewed.</Text>
+    <View style={s.panel}>
+      <Text style={s.heading}>Complete your provider application</Text>
+      <Text style={s.copy}>Add your trade, service areas, government ID and proof of address. Business and trade credentials may be requested depending on the work you offer.</Text>
+      <Link href="/provider-onboarding" style={s.locationLink}>Open provider application →</Link>
+    </View>
+  </ScrollView>;
 
   return <ScrollView style={s.page} contentContainerStyle={s.content}>
     <Link href="/home" style={s.back}>‹  Back to home</Link>

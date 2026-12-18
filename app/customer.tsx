@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import MapView, { Marker } from 'react-native-maps';
+import TrackingMap from '../src/components/TrackingMap';
 import { Link } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import * as Location from 'expo-location';
@@ -113,9 +113,10 @@ export default function CustomerScreen() {
       <View style={s.bookingTop}><Text style={s.serviceName}>{b.service_category || 'Service request'}</Text><Text style={s.status}>{String(b.status).replace('_',' ')}</Text></View>
       <Text style={s.issue}>{b.issue_description}</Text>
       {b.tracking?.provider_latitude != null && b.tracking?.provider_longitude != null ? <View style={s.mapWrap}>
-        <MapView style={s.map} initialRegion={{latitude:Number(b.tracking.provider_latitude),longitude:Number(b.tracking.provider_longitude),latitudeDelta:0.012,longitudeDelta:0.012}}>
-          <Marker coordinate={{latitude:Number(b.tracking.provider_latitude),longitude:Number(b.tracking.provider_longitude)}} title="Your assigned artisan" description="Latest shared location"/>
-        </MapView>
+        <TrackingMap
+          latitude={Number(b.tracking.provider_latitude)}
+          longitude={Number(b.tracking.provider_longitude)}
+        />
         <Text style={s.detail}>Last location update: {b.tracking.location_updated_at ? new Date(b.tracking.location_updated_at).toLocaleTimeString() : 'Just now'}</Text>
       </View> : null}
       {b.diagnosis ? <Text style={s.detail}>Diagnosis: {b.diagnosis}</Text> : null}

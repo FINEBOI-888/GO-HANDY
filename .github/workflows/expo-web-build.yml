@@ -1,0 +1,37 @@
+name: Expo web build
+
+on:
+  push:
+    branches:
+      - deploy/cloudflare-pages
+  pull_request:
+    branches:
+      - ai-agent-foundation
+    paths:
+      - "app.json"
+      - "package.json"
+      - "app/**"
+      - "src/**"
+      - ".github/workflows/expo-web-build.yml"
+
+jobs:
+  expo-web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Check Expo dependency compatibility
+        run: npx expo install --check
+      - name: Export Expo web app with production-like public Supabase config
+        run: npm run build:web
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://fngbiqeqrtkkojdwvarm.supabase.co
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_bcXXHbV9aJOFEVXySwJcSg_TXThqwH2
+      - name: Verify static entry point
+        run: test -f dist/index.html
