@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
 import { agents, type AgentName } from './registry.js';
+import { buildTaskReport } from './team.js';
 
 export async function runAgent(agentName: AgentName, userMessage: string) {
   const agent = agents[agentName];
@@ -15,9 +16,18 @@ export async function runAgent(agentName: AgentName, userMessage: string) {
     input: userMessage,
   });
 
+  const report = buildTaskReport({
+    agent: agent.name,
+    summary: response.output_text,
+    humanApprovalRequired: agent.requiresHumanApproval,
+  });
+
   return {
     agent: agent.name,
+    displayName: report.displayName,
+    title: report.title,
     response: response.output_text,
     humanApprovalRequired: agent.requiresHumanApproval,
+    report,
   };
 }
