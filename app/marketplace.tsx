@@ -1,16 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'expo-router';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { supabase } from '../src/lib/supabase';
+import MarketplaceIllustration from '../src/components/MarketplaceIllustration';
 
 const GREEN = '#075B3B', DARK = '#12372B', ORANGE = '#F58A24';
 type Product = { id:string; name:string; sku:string; slug:string; vendor_name:string; description:string; category:string; price_ngn:number; compare_at_price_ngn:number|null; stock_qty:number; image_key:string; is_demo:boolean };
-const productImages: Record<string, any> = {
-  'product-drill-kit': require('../assets/marketplace/product-drill-kit.jpg'),
-  'product-plumbing-tools': require('../assets/marketplace/product-plumbing-tools.jpg'),
-  'product-handtools': require('../assets/marketplace/product-handtools.jpg'),
-};
 const money=(n:number)=>'₦'+Number(n||0).toLocaleString('en-NG');
 const categories=['All','Tools','Plumbing','Electrical','Home','Electronics','Fashion'];
 
@@ -18,7 +14,7 @@ function ProductCard({item,onOpen,onAdd,busy}:{item:Product;onOpen:()=>void;onAd
   return <View style={s.productCard}>
     <Pressable onPress={onOpen}>
       <View style={s.artWrap}>
-        <Image source={productImages[item.image_key] || productImages['product-handtools']} style={s.productArt} resizeMode="cover"/>
+        <MarketplaceIllustration imageKey={item.image_key} style={s.productArt}/>
         <View style={s.previewPill}><Text style={s.previewText}>PREVIEW STOCK</Text></View>
         {item.compare_at_price_ngn ? <View style={s.dealTag}><Text style={s.dealText}>OFFER</Text></View> : null}
       </View>
@@ -97,7 +93,7 @@ export default function MarketplaceScreen() {
           <Text style={s.heroCopy}>Tools, fittings and everyday essentials from the Go Handy marketplace.</Text>
           <Text style={s.heroFoot}>Built for Naija homes · Prices in naira</Text>
         </View>
-        <Image source={productImages['product-drill-kit']} style={s.heroImage} resizeMode="cover"/>
+        <MarketplaceIllustration imageKey="product-drill-kit" style={s.heroImage}/>
       </View>
       <View style={s.headlineRow}><View style={{flex:1}}><Text style={s.eyebrow}>THE GO HANDY SHOP</Text><Text style={s.heading}>Find it. Add am. Done.</Text><Text style={s.subheading}>A growing collection of practical home and trade essentials.</Text></View><View style={s.sparkle}><Feather name="zap" color={ORANGE} size={21}/></View></View>
       <View style={s.search}><Feather name="search" size={18} color="#819088"/><TextInput value={query} onChangeText={setQuery} placeholder="Search tools, fittings and essentials" placeholderTextColor="#9AA69F" style={s.searchInput}/></View>
@@ -118,7 +114,7 @@ export default function MarketplaceScreen() {
       <View style={s.modalShade}><View style={s.modalCard}>
         <Pressable style={s.close} onPress={()=>setSelected(null)}><Feather name="x" size={20} color={DARK}/></Pressable>
         {selected && <>
-          <Image source={productImages[selected.image_key]||productImages['product-handtools']} style={s.modalImage} resizeMode="cover"/>
+          <MarketplaceIllustration imageKey={selected.image_key} style={s.modalImage}/>
           <Text style={s.vendor}>{selected.vendor_name} · Preview seller</Text><Text style={s.modalTitle}>{selected.name}</Text>
           <Text style={s.modalPrice}>{money(selected.price_ngn)}</Text><Text style={s.modalCopy}>{selected.description}</Text>
           <Text style={s.modalStock}>{selected.stock_qty} sample units shown · final stock confirmed by seller at launch</Text>
