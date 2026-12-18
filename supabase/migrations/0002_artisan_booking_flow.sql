@@ -21,9 +21,16 @@ alter table public.bookings add column if not exists provider_latitude double pr
 alter table public.bookings add column if not exists provider_longitude double precision;
 alter table public.bookings add column if not exists provider_location_updated_at timestamptz;
 
-alter table public.profiles add column if not exists provider_latitude double precision;
-alter table public.profiles add column if not exists provider_longitude double precision;
-alter table public.profiles add column if not exists provider_location_updated_at timestamptz;
+create table if not exists public.provider_locations (
+  provider_id uuid primary key references public.profiles(id) on delete cascade,
+  latitude double precision not null check (latitude between -90 and 90),
+  longitude double precision not null check (longitude between -180 and 180),
+  updated_at timestamptz not null default now()
+);
+alter table public.provider_locations enable row level security;
+drop policy if exists "providers read own service location" on public.provider_locations;
+create policy "providers read own service location" on public.provider_locations
+  for select to authenticated using (provider_id = auth.uid());
 
 create table if not exists public.booking_private_details (
   booking_id uuid primary key references public.bookings(id) on delete cascade,
@@ -60,14 +67,14 @@ for select to authenticated using (
     and exists (
       select 1 from public.profiles p
       join public.provider_services ps on ps.provider_id = p.id
+      join public.provider_locations pl on pl.provider_id = p.id
       where p.id = auth.uid() and p.role = 'provider'
         and ps.is_active = true
         and lower(trim(ps.service_name)) = lower(trim(service_category))
-        and p.provider_latitude is not null and p.provider_longitude is not null
         and 3958.7613 * 2 * asin(sqrt(
-          power(sin(radians(p.provider_latitude - bookings.customer_latitude) / 2), 2)
-          + cos(radians(bookings.customer_latitude)) * cos(radians(p.provider_latitude))
-          * power(sin(radians(p.provider_longitude - bookings.customer_longitude) / 2), 2)
+          power(sin(radians(pl.latitude - bookings.customer_latitude) / 2), 2)
+          + cos(radians(bookings.customer_latitude)) * cos(radians(pl.latitude))
+          * power(sin(radians(pl.longitude - bookings.customer_longitude) / 2), 2)
         )) <= bookings.match_radius_miles
         and not exists (
           select 1 from public.booking_declines d
@@ -122,9 +129,10 @@ create or replace function public.update_provider_profile_location(
 ) returns void language plpgsql security definer set search_path = public as $$
 begin
   if p_latitude not between -90 and 90 or p_longitude not between -180 and 180 then raise exception 'Invalid coordinates'; end if;
-  update public.profiles set provider_latitude = p_latitude, provider_longitude = p_longitude,
-    provider_location_updated_at = now() where id = auth.uid() and role = 'provider';
-  if not found then raise exception 'Only an artisan profile can publish a service location'; end if;
+  if not exists (select 1 from public.profiles where id = auth.uid() and role = 'provider') then raise exception 'Only an artisan profile can publish a service location'; end if;
+  insert into public.provider_locations(provider_id,latitude,longitude,updated_at)
+  values(auth.uid(),p_latitude,p_longitude,now())
+  on conflict(provider_id) do update set latitude=excluded.latitude,longitude=excluded.longitude,updated_at=now();
 end;
 $$;
 revoke all on function public.update_provider_profile_location(double precision,double precision) from public;
@@ -135,13 +143,13 @@ begin
   update public.bookings b set provider_id = auth.uid(), status = 'accepted', accepted_at = now()
   where b.id = p_booking_id and b.status = 'requested' and b.provider_id is null
     and exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'provider'
-      and p.provider_latitude is not null and p.provider_longitude is not null
-      and b.customer_latitude is not null and b.customer_longitude is not null
-      and 3958.7613 * 2 * asin(sqrt(
-        power(sin(radians(p.provider_latitude - b.customer_latitude) / 2), 2)
-        + cos(radians(b.customer_latitude)) * cos(radians(p.provider_latitude))
-        * power(sin(radians(p.provider_longitude - b.customer_longitude) / 2), 2)
-      )) <= b.match_radius_miles)
+      and exists (select 1 from public.provider_locations pl where pl.provider_id=p.id
+        and b.customer_latitude is not null and b.customer_longitude is not null
+        and 3958.7613 * 2 * asin(sqrt(
+        power(sin(radians(pl.latitude - b.customer_latitude) / 2), 2)
+        + cos(radians(b.customer_latitude)) * cos(radians(pl.latitude))
+        * power(sin(radians(pl.longitude - b.customer_longitude) / 2), 2)
+      )) <= b.match_radius_miles))
     and exists (select 1 from public.provider_services ps where ps.provider_id = auth.uid()
       and ps.is_active = true and lower(trim(ps.service_name)) = lower(trim(b.service_category)))
     and not exists (select 1 from public.booking_declines d where d.booking_id = b.id and d.provider_id = auth.uid());
@@ -233,3 +241,14 @@ end;
 $$;
 revoke all on function public.update_booking_provider_location(uuid,double precision,double precision) from public;
 grant execute on function public.update_booking_provider_location(uuid,double precision,double precision) to authenticated;
+
+create or replace function public.get_booking_tracking(p_booking_id uuid)
+returns table(provider_latitude double precision, provider_longitude double precision, location_updated_at timestamptz)
+language sql security definer set search_path = public as $$
+  select b.provider_latitude,b.provider_longitude,b.provider_location_updated_at
+  from public.bookings b where b.id=p_booking_id
+    and (b.customer_id=auth.uid() or b.provider_id=auth.uid())
+    and b.provider_id is not null and b.accepted_at is not null;
+$$;
+revoke all on function public.get_booking_tracking(uuid) from public;
+grant execute on function public.get_booking_tracking(uuid) to authenticated;
