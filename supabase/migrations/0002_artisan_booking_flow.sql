@@ -190,7 +190,7 @@ begin
   insert into public.booking_declines (booking_id, provider_id)
   values (p_booking_id, auth.uid()) on conflict do nothing;
 end;
-$;
+$$;
 revoke all on function public.decline_booking(uuid) from public;
 grant execute on function public.decline_booking(uuid) to authenticated;
 
