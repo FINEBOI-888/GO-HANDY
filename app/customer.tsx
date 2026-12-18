@@ -9,6 +9,7 @@ import { supabase } from '../src/lib/supabase';
 const GREEN = '#075B3B';
 const DARK = '#12372B';
 const categories = ['Plumbing', 'Electrical', 'Cleaning', 'Carpentry', 'AC Repair', 'Painting', 'Moving', 'Other'];
+type SavedAddress = { id: string; label: string; recipient_name: string; phone: string; address_line: string; city: string; state: string; is_default: boolean };
 
 export default function CustomerBookingScreen() {
   const { category: initialCategory } = useLocalSearchParams<{ category?: string }>();
@@ -16,8 +17,45 @@ export default function CustomerBookingScreen() {
   useEffect(() => {
     if (typeof initialCategory === 'string' && categories.includes(initialCategory)) setCategory(initialCategory);
   }, [initialCategory]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadSavedAddresses() {
+      if (!supabase) return;
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) return;
+      const { data, error } = await supabase
+        .from('customer_addresses')
+        .select('id,label,recipient_name,phone,address_line,city,state,is_default')
+        .eq('user_id', auth.user.id)
+        .order('is_default', { ascending: false })
+        .order('created_at', { ascending: false });
+      if (error) {
+        console.warn('Could not load saved addresses', error.message);
+        return;
+      }
+      if (!active) return;
+      const rows = (data || []) as SavedAddress[];
+      setSavedAddresses(rows);
+      const preferred = rows.find(item => item.is_default) || rows[0];
+      if (preferred) {
+        setSelectedAddressId(preferred.id);
+        setAddress(`${preferred.address_line}, ${preferred.city}, ${preferred.state}`);
+      }
+    }
+    void loadSavedAddresses();
+    return () => { active = false; };
+  }, []);
+
+  const chooseSavedAddress = (saved: SavedAddress) => {
+    setSelectedAddressId(saved.id);
+    setAddress(`${saved.address_line}, ${saved.city}, ${saved.state}`);
+  };
+
   const [issue, setIssue] = useState('');
   const [address, setAddress] = useState('');
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [radius, setRadius] = useState(5);
   const [busy, setBusy] = useState(false);
 
@@ -61,7 +99,20 @@ export default function CustomerBookingScreen() {
       <Text style={s.label}>Describe the problem</Text>
       <TextInput value={issue} onChangeText={setIssue} placeholder="For example: the kitchen sink pipe is leaking..." multiline style={[s.input, s.multiline]} />
       <Text style={s.label}>Service address</Text>
-      <TextInput value={address} onChangeText={setAddress} placeholder="Enter the address where help is needed" style={s.input} />
+      {savedAddresses.length > 0 ? <>
+        <Text style={s.hint}>Choose a saved address or enter a different service location.</Text>
+        <View style={s.savedAddressList}>
+          {savedAddresses.map(saved => <Pressable
+            key={saved.id}
+            onPress={() => chooseSavedAddress(saved)}
+            style={[s.savedAddress, selectedAddressId === saved.id && s.savedAddressActive]}
+          >
+            <Text style={[s.savedAddressLabel, selectedAddressId === saved.id && s.savedAddressLabelActive]}>{saved.label}{saved.is_default ? ' · DEFAULT' : ''}</Text>
+            <Text style={s.savedAddressText}>{saved.address_line}, {saved.city}, {saved.state}</Text>
+          </Pressable>)}
+        </View>
+      </> : null}
+      <TextInput value={address} onChangeText={value => { setAddress(value); setSelectedAddressId(null); }} placeholder="Enter the address where help is needed" style={s.input} />
       <Text style={s.hint}>Your exact address is kept private until an artisan accepts the request.</Text>
       <Pressable onPress={submit} disabled={busy} style={[s.button, busy && { opacity: 0.65 }]}>
         {busy ? <ActivityIndicator color="#fff" /> : <><Feather name="search" size={16} color="#fff"/><Text style={s.buttonText}>Find available professionals</Text></>}
@@ -87,6 +138,7 @@ const s = StyleSheet.create({
   label:{fontSize:11,fontWeight:'900',color:DARK,marginTop:18,marginBottom:7},
   input:{backgroundColor:'#fff',borderWidth:1,borderColor:'#E5ECE7',borderRadius:12,padding:14,fontSize:12,color:DARK},
   multiline:{height:110,textAlignVertical:'top'},hint:{fontSize:10,color:'#75847D',marginTop:7,lineHeight:15},
+  savedAddressList:{gap:7,marginBottom:8},savedAddress:{backgroundColor:'#fff',borderWidth:1,borderColor:'#E5ECE7',borderRadius:11,padding:11},savedAddressActive:{borderColor:GREEN,backgroundColor:'#EAF3ED'},savedAddressLabel:{fontSize:9,fontWeight:'900',color:DARK},savedAddressLabelActive:{color:GREEN},savedAddressText:{fontSize:9,color:'#75847D',marginTop:4},
   button:{marginTop:20,backgroundColor:GREEN,borderRadius:13,padding:16,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:9},
   buttonText:{color:'#fff',fontSize:12,fontWeight:'900'},notice:{marginTop:18,padding:14,backgroundColor:'#EAF3ED',borderRadius:13,flexDirection:'row',gap:10,alignItems:'flex-start'},
   noticeText:{flex:1,fontSize:10,lineHeight:16,color:'#52635A'},tabs:{height:60,backgroundColor:'#fff',borderTopWidth:1,borderTopColor:'#E8EEE9',flexDirection:'row',alignItems:'center',justifyContent:'space-around'},
