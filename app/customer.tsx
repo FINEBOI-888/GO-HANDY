@@ -34,12 +34,13 @@ export default function CustomerScreen() {
 
   async function loadBookings(id = userId) {
     if (!supabase || !id) return;
-    const { data } = await supabase.from('bookings')
+    const client = supabase;
+    const { data } = await client.from('bookings')
       .select('id,provider_id,service_category,issue_description,status,created_at,accepted_at,arrived_at,assessment_ends_at,quote_amount_ngn,quote_notes,diagnosis,estimated_completion_minutes')
       .eq('customer_id', id).order('created_at', { ascending: false }).limit(10);
     const enriched = await Promise.all((data || []).map(async (booking: any) => {
       if (!booking.provider_id || !booking.accepted_at) return booking;
-      const { data: tracking } = await supabase.rpc('get_booking_tracking', { p_booking_id: booking.id });
+      const { data: tracking } = await client.rpc('get_booking_tracking', { p_booking_id: booking.id });
       return { ...booking, tracking: Array.isArray(tracking) ? tracking[0] : tracking };
     }));
     setBookings(enriched);
@@ -47,11 +48,12 @@ export default function CustomerScreen() {
 
   useEffect(() => {
     if (!supabase || !userId) return;
-    const channel = supabase.channel('customer-bookings-' + userId)
+    const client = supabase;
+    const channel = client.channel('customer-bookings-' + userId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings', filter: 'customer_id=eq.' + userId }, () => {
         loadBookings(userId);
       }).subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => { client.removeChannel(channel); };
   }, [userId]);
 
   async function createRequest() {
