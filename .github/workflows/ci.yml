@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  typecheck:
+  typecheck-and-audit:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -25,9 +25,16 @@ jobs:
         run: npx expo install --check
       - name: Typecheck mobile app
         run: npm run typecheck
+      - name: Audit mobile production dependencies
+        continue-on-error: true
+        run: npm audit --omit=dev
       - name: Install API server dependencies
         working-directory: server
         run: npm install
       - name: Typecheck API server
         working-directory: server
         run: npm run typecheck
+      - name: Audit API server production dependencies
+        working-directory: server
+        continue-on-error: true
+        run: npm audit --omit=dev
