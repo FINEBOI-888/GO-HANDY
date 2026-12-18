@@ -6,14 +6,14 @@ export const agentIdentities: Record<AgentName, {
   reportingLine: string;
 }> = {
   orchestrator: { displayName: 'Alexander "Alex" Morgan', title: 'Chief AI Orchestrator', reportingLine: 'Reports to Go Handy leadership' },
-  product_manager: { displayName: 'Olivia Bennett', title: 'Product Strategist', reportingLine: 'Reports to Alex Morgan' },
+  product_manager: { displayName: 'Todd Walker', title: 'Product Strategist', reportingLine: 'Reports to Alex Morgan' },
   customer_assistant: { displayName: 'Sophie Carter', title: 'Customer Experience Specialist', reportingLine: 'Reports to Alex Morgan' },
   provider_matching: { displayName: 'Ethan Brooks', title: 'Artisan Matching Specialist', reportingLine: 'Reports to Alex Morgan' },
   booking: { displayName: 'Jacob Turner', title: 'Booking Coordinator', reportingLine: 'Reports to Alex Morgan' },
   customer_support: { displayName: 'Emma Clarke', title: 'Customer Support Specialist', reportingLine: 'Reports to Alex Morgan' },
   provider_onboarding: { displayName: 'Amelia Foster', title: 'Artisan Onboarding Specialist', reportingLine: 'Reports to Alex Morgan' },
   trust_safety: { displayName: 'Grace Mitchell', title: 'Trust and Safety Specialist', reportingLine: 'Reports to Alex Morgan and escalates to a human reviewer' },
-  admin_intelligence: { displayName: 'Lucas Reed', title: 'Marketplace Intelligence Analyst', reportingLine: 'Reports to Alex Morgan; admin access required' },
+  admin_intelligence: { displayName: 'Jason Reed', title: 'Marketplace Intelligence Analyst', reportingLine: 'Reports to Alex Morgan; admin access required' },
   quality_assurance: { displayName: 'Charlotte Hayes', title: 'Quality Assurance Reviewer', reportingLine: 'Reviews specialist work and reports to Alex Morgan' },
 };
 
