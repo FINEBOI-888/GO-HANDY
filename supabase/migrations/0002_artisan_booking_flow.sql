@@ -5,7 +5,7 @@
 alter table public.profiles
   add column if not exists provider_status text not null default 'not_applied';
 
-do $
+do $$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -16,10 +16,10 @@ begin
       add constraint profiles_provider_status_check
       check (provider_status in ('not_applied','pending_review','approved','rejected','suspended'));
   end if;
-end $;
+end $$;
 
 create or replace function public.guard_profile_privileges()
-returns trigger language plpgsql set search_path = public as $
+returns trigger language plpgsql set search_path = public as $$
 begin
   if current_user not in ('postgres','service_role') and auth.uid() is not null then
     if tg_op = 'INSERT' then
@@ -35,7 +35,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists guard_profile_privileges on public.profiles;
 create trigger guard_profile_privileges
