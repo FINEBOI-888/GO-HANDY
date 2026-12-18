@@ -1,15 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { supabase } from '../src/lib/supabase';
+import MarketplaceIllustration from '../src/components/MarketplaceIllustration';
 
 const GREEN='#075B3B', DARK='#12372B', ORANGE='#F58A24', DELIVERY=2500;
-const images:Record<string,any>={
-  'product-drill-kit':require('../assets/marketplace/product-drill-kit.jpg'),
-  'product-plumbing-tools':require('../assets/marketplace/product-plumbing-tools.jpg'),
-  'product-handtools':require('../assets/marketplace/product-handtools.jpg')
-};
 const money=(n:number)=>'₦'+Number(n||0).toLocaleString('en-NG');
 type CartItem={id:string;quantity:number;product:{id:string;name:string;description:string;price_ngn:number;stock_qty:number;image_key:string;is_demo:boolean}|null};
 
@@ -93,7 +89,7 @@ export default function CartScreen(){
         <View style={s.panel}>
           <View style={s.panelHead}><Text style={s.panelTitle}>Items ({items.reduce((n,x)=>n+x.quantity,0)})</Text><Link href="/marketplace" style={s.addMore}>+ Add more</Link></View>
           {items.map(x=>x.product?<View key={x.id} style={s.item}>
-            <Image source={images[x.product.image_key]||images['product-handtools']} style={s.image}/>
+            <MarketplaceIllustration imageKey={x.product.image_key} style={s.image}/>
             <View style={{flex:1}}>
               <Text style={s.itemName}>{x.product.name}</Text><Text style={s.itemMeta}>Preview listing · Sample seller</Text>
               <Text style={s.itemPrice}>{money(x.product.price_ngn)}</Text>
