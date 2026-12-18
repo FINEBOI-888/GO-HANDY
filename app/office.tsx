@@ -37,7 +37,7 @@ export default function OfficeScreen() {
       const { data: profile, error: profileError } = await supabase.from('profiles').select('role').eq('id', session.user.id).maybeSingle();
       if (profileError || profile?.role !== 'admin') { setAccessState('denied'); setNotice('This area is restricted to Go Handy administrators.'); return; }
       setAccessState('admin');
-      const { data: payload, error: invokeError } = await supabase.functions.invoke(REPORTS_FUNCTION + '?limit=100', { method: 'GET' });
+      const { data: payload, error: invokeError } = await supabase.functions.invoke(REPORTS_FUNCTION, { method: 'GET' });
       if (invokeError) throw new Error(invokeError.message || 'Could not load agent reports.');
       setReports(Array.isArray(payload?.reports) ? payload.reports : []); setNotice('Live report history connected.');
     } catch (error) { setAccessState('error'); setNotice(error instanceof Error ? error.message : 'Unable to connect to the Go Handy API.'); }
