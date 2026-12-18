@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import * as Location from 'expo-location';
@@ -19,6 +19,7 @@ export default function ProviderScreen() {
   const [basePrice,setBasePrice] = useState('');
   const [userId,setUserId] = useState<string|null>(null);
   const [acceptedJobs,setAcceptedJobs] = useState<any[]>([]);
+  const locationWatch = useRef<Location.LocationSubscription | null>(null);
 
   const load = useCallback(async () => {
     if (!supabase) return;
@@ -38,7 +39,12 @@ export default function ProviderScreen() {
     setAcceptedJobs(acceptedData || []);
   },[]);
 
-  useEffect(() => { load(); },[load]);
+  useEffect(() => {
+    load();
+    if (!supabase) return;
+    const channel = supabase.channel('artisan-bookings').on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => { load(); }).subscribe();
+    return () => { supabase.removeChannel(channel); locationWatch.current?.remove(); locationWatch.current = null; };
+  },[load]);
 
   async function addService() {
     if (!supabase || !userId) return;
@@ -91,6 +97,23 @@ export default function ProviderScreen() {
       if(error) throw error;
       Alert.alert('Location shared','Your latest location has been shared with the customer for this accepted booking.');
     } catch(e:any) { Alert.alert('Could not share location',e.message || 'Try again.'); }
+  }
+
+  async function startLiveTracking(id:string) {
+    if (!supabase) return;
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (!permission.granted) throw new Error('Allow location access to share your journey with the customer.');
+      const first = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      const initial = await supabase.rpc('update_booking_provider_location', { p_booking_id:id, p_latitude:first.coords.latitude, p_longitude:first.coords.longitude });
+      if (initial.error) throw initial.error;
+      locationWatch.current?.remove();
+      locationWatch.current = await Location.watchPositionAsync({ accuracy:Location.Accuracy.High, timeInterval:10000, distanceInterval:25 }, async position => {
+        const result = await supabase.rpc('update_booking_provider_location', { p_booking_id:id, p_latitude:position.coords.latitude, p_longitude:position.coords.longitude });
+        if (result.error) console.warn('Location update failed', result.error.message);
+      });
+      Alert.alert('Live tracking started', 'Your location will update during this accepted job while this screen remains active.');
+    } catch(e:any) { Alert.alert('Could not start tracking', e.message || 'Try again.'); }
   }
 
   async function submitQuote(id:string) {
@@ -149,7 +172,7 @@ export default function ProviderScreen() {
       <View style={s.headRow}><Text style={s.jobTitle}>{job.service_category}</Text><Text style={s.status}>{job.status.replace('_',' ')}</Text></View>
       <Text style={s.copy}>{job.issue_description}</Text>
       {!job.arrived_at ? <Pressable style={s.button} onPress={()=>confirmArrival(job.id)}><Text style={s.buttonText}>Confirm arrival</Text></Pressable> : <Text style={s.hint}>Arrival confirmed · {job.assessment_ends_at ? 'Assessment started' : 'Waiting for customer to start assessment'}</Text>}
-      <Pressable style={s.secondary} onPress={()=>sendLiveLocation(job.id)}><Text style={s.secondaryText}>Share my current location</Text></Pressable>
+      <Pressable style={s.secondary} onPress={()=>startLiveTracking(job.id)}><Text style={s.secondaryText}>Start live location sharing</Text></Pressable>
       {job.assessment_ends_at && !job.quote_amount_ngn ? <>
         <TextInput value={diagnosis[job.id]||''} onChangeText={v=>setDiagnosis(old=>({...old,[job.id]:v}))} placeholder="Diagnosis" style={s.input}/>
         <TextInput value={amount[job.id]||''} onChangeText={v=>setAmount(old=>({...old,[job.id]:v}))} placeholder="Quote amount in NGN" keyboardType="numeric" style={s.input}/>
