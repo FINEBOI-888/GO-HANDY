@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import { router, Link } from 'expo-router';
 import * as Location from 'expo-location';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -10,7 +11,11 @@ const DARK = '#12372B';
 const categories = ['Plumbing', 'Electrical', 'Cleaning', 'Carpentry', 'AC Repair', 'Painting', 'Moving', 'Other'];
 
 export default function CustomerBookingScreen() {
+  const { category: initialCategory } = useLocalSearchParams<{ category?: string }>();
   const [category, setCategory] = useState('Plumbing');
+  useEffect(() => {
+    if (typeof initialCategory === 'string' && categories.includes(initialCategory)) setCategory(initialCategory);
+  }, [initialCategory]);
   const [issue, setIssue] = useState('');
   const [address, setAddress] = useState('');
   const [radius, setRadius] = useState(5);
