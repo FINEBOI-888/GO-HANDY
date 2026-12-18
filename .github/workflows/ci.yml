@@ -3,7 +3,7 @@ name: Go Handy CI
 on:
   pull_request:
     branches:
-      - feature/in-app-product-marketplace
+      - feature/artisan-booking-flow
   push:
     branches:
       - feature/artisan-booking-flow
@@ -19,7 +19,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install dependencies
+      - name: Install mobile app dependencies
         run: npm install
-      - name: Run TypeScript checks
+      - name: Check Expo dependency compatibility
+        run: npx expo install --check
+      - name: Typecheck mobile app
+        run: npm run typecheck
+      - name: Install API server dependencies
+        working-directory: server
+        run: npm install
+      - name: Typecheck API server
+        working-directory: server
         run: npm run typecheck
