@@ -1,191 +1,64 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'expo-router';
+import { useCallback,useEffect,useRef,useState } from 'react';
+import { router,Link } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import * as Location from 'expo-location';
-import { Alert, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator,Alert,Pressable,ScrollView,StyleSheet,Text,TextInput,View } from 'react-native';
 import { supabase } from '../src/lib/supabase';
+import { createRealtimeChannelName } from '../src/lib/realtime';
 
-const GREEN = '#075B3B';
-export default function ProviderScreen() {
-  const [jobs,setJobs] = useState<any[]>([]);
-  const [busy,setBusy] = useState<string|null>(null);
-  const [diagnosis,setDiagnosis] = useState<Record<string,string>>({});
-  const [amount,setAmount] = useState<Record<string,string>>({});
-  const [notes,setNotes] = useState<Record<string,string>>({});
-  const [minutes,setMinutes] = useState<Record<string,string>>({});
-  const [services,setServices] = useState<any[]>([]);
-  const [serviceName,setServiceName] = useState('Plumbing');
-  const [serviceDescription,setServiceDescription] = useState('');
-  const [basePrice,setBasePrice] = useState('');
-  const [userId,setUserId] = useState<string|null>(null);
-  const [acceptedJobs,setAcceptedJobs] = useState<any[]>([]);
-  const locationWatch = useRef<Location.LocationSubscription | null>(null);
-
-  const load = useCallback(async () => {
-    if (!supabase) return;
-    const {data:auth} = await supabase.auth.getUser();
-    if (!auth.user) return;
-    setUserId(auth.user.id);
-    const {data:serviceData} = await supabase.from('provider_services').select('*').eq('provider_id',auth.user.id);
-    setServices(serviceData || []);
-    const {data:jobData,error} = await supabase.from('bookings')
-      .select('id,service_category,issue_description,status,created_at,accepted_at,arrived_at,assessment_ends_at,quote_approved_at')
-      .eq('status','requested').is('provider_id',null).order('created_at',{ascending:false});
-    if (error) console.warn('Could not load artisan requests',error.message);
-    setJobs(jobData || []);
-    const {data:acceptedData} = await supabase.from('bookings')
-      .select('id,service_category,issue_description,status,accepted_at,arrived_at,assessment_started_at,assessment_ends_at,quote_amount_ngn,quote_notes,diagnosis,estimated_completion_minutes,quote_approved_at')
-      .eq('provider_id',auth.user.id).in('status',['accepted','in_progress']).order('accepted_at',{ascending:false});
-    setAcceptedJobs(acceptedData || []);
-  },[]);
-
-  useEffect(() => {
-    load();
-    if (!supabase) return;
-    const client = supabase;
-    const channel = client.channel('artisan-bookings').on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => { load(); }).subscribe();
-    return () => { client.removeChannel(channel); locationWatch.current?.remove(); locationWatch.current = null; };
-  },[load]);
-
-  async function addService() {
-    if (!supabase || !userId) return;
-    const {error} = await supabase.from('provider_services').insert({
-      provider_id:userId,service_name:serviceName,description:serviceDescription.trim(),
-      base_price_ngn:basePrice ? Number(basePrice) : null,is_active:true
-    });
-    if (error) Alert.alert('Could not save service',error.message);
-    else { setServiceDescription(''); setBasePrice(''); await load(); }
-  }
-
-  async function publishLocation() {
-    if (!supabase) return;
-    try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (!permission.granted) throw new Error('Location permission is required to appear in nearby artisan searches.');
-      const pos = await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced});
-      const {error} = await supabase.rpc('update_provider_profile_location',{
-        p_latitude:pos.coords.latitude,p_longitude:pos.coords.longitude
-      });
-      if (error) throw error;
-      Alert.alert('Location updated','Your approximate service location is now available for nearby matching.');
-      await load();
-    } catch(e:any) { Alert.alert('Location unavailable',e.message || 'Try again.'); }
-  }
-
-  async function decline(id:string) {
-    if (!supabase) return;
-    const {error} = await supabase.rpc('decline_booking',{p_booking_id:id});
-    if (error) Alert.alert('Could not decline request',error.message);
-    else { Alert.alert('Request declined','This request will no longer appear in your inbox.'); await load(); }
-  }
-
-  async function confirmArrival(id:string) {
-    if (!supabase) return;
-    const {error} = await supabase.rpc('confirm_booking_arrival',{p_booking_id:id});
-    if (error) Alert.alert('Could not confirm arrival',error.message);
-    else { Alert.alert('Arrival confirmed','The customer can now start the free twenty-minute assessment.'); await load(); }
-  }
-
-  async function sendLiveLocation(id:string) {
-    if (!supabase) return;
-    try {
-      const permission=await Location.requestForegroundPermissionsAsync();
-      if (!permission.granted) throw new Error('Location permission is required for live tracking.');
-      const pos=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High});
-      const {error}=await supabase.rpc('update_booking_provider_location',{
-        p_booking_id:id,p_latitude:pos.coords.latitude,p_longitude:pos.coords.longitude
-      });
-      if(error) throw error;
-      Alert.alert('Location shared','Your latest location has been shared with the customer for this accepted booking.');
-    } catch(e:any) { Alert.alert('Could not share location',e.message || 'Try again.'); }
-  }
-
-  async function startLiveTracking(id:string) {
-    if (!supabase) return;
-    const client = supabase;
-    try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (!permission.granted) throw new Error('Allow location access to share your journey with the customer.');
-      const first = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      const initial = await client.rpc('update_booking_provider_location', { p_booking_id:id, p_latitude:first.coords.latitude, p_longitude:first.coords.longitude });
-      if (initial.error) throw initial.error;
-      locationWatch.current?.remove();
-      locationWatch.current = await Location.watchPositionAsync({ accuracy:Location.Accuracy.High, timeInterval:10000, distanceInterval:25 }, async position => {
-        const result = await client.rpc('update_booking_provider_location', { p_booking_id:id, p_latitude:position.coords.latitude, p_longitude:position.coords.longitude });
-        if (result.error) console.warn('Location update failed', result.error.message);
-      });
-      Alert.alert('Live tracking started', 'Your location will update during this accepted job while this screen remains active.');
-    } catch(e:any) { Alert.alert('Could not start tracking', e.message || 'Try again.'); }
-  }
-
-  async function submitQuote(id:string) {
-    if (!supabase) return;
-    const price=Number(amount[id]), duration=Number(minutes[id]);
-    if (!diagnosis[id]?.trim() || !Number.isFinite(price) || price<0 || !Number.isInteger(duration) || duration<=0) {
-      Alert.alert('Complete the quote','Enter a diagnosis, valid NGN amount and estimated completion minutes.'); return;
-    }
-    const {error}=await supabase.rpc('submit_booking_quote',{
-      p_booking_id:id,p_diagnosis:diagnosis[id].trim(),p_quote_amount_ngn:price,
-      p_quote_notes:notes[id] || '',p_estimated_completion_minutes:duration
-    });
-    if(error) Alert.alert('Could not submit quote',error.message);
-    else { Alert.alert('Quote submitted','The customer can review the quote and approve it before work starts.'); await load(); }
-  }
-
-  async function accept(id:string) {
-    if (!supabase) return;
-    setBusy(id);
-    const {error} = await supabase.rpc('accept_booking',{p_booking_id:id});
-    if (error) Alert.alert('Request not accepted',error.message);
-    else { Alert.alert('Job accepted','You are now the assigned artisan. Contact and tracking access are enabled for this booking.'); await load(); }
-    setBusy(null);
-  }
-
-  async function arrive(id:string) {
-    if (!supabase) return;
-    const {error} = await supabase.rpc('confirm_booking_arrival',{p_booking_id:id});
-    if (error) Alert.alert('Could not confirm arrival',error.message);
-    else { Alert.alert('Arrival confirmed','Ask the customer to confirm and start the free twenty-minute assessment.'); await load(); }
-  }
-
-
-  return <ScrollView style={s.page} contentContainerStyle={s.content}>
-    <Link href="/home" style={s.back}>‹  Back to home</Link>
-    <Text style={s.kicker}>GO HANDY · ARTISAN WORKSPACE</Text>
-    <Text style={s.title}>Your jobs. Your business.</Text>
-    <Text style={s.subtitle}>Set up the services you offer, receive matching requests and manage accepted jobs.</Text>
-    <View style={s.panel}>
-      <Text style={s.heading}>Your services</Text>
-      <View style={s.chips}>{['Plumbing','Electrical','Cleaning','Carpentry','AC Repair','Painting','Moving','Other'].map(x=><Pressable key={x} onPress={()=>setServiceName(x)} style={[s.chip,serviceName===x&&s.chipActive]}><Text style={[s.chipText,serviceName===x&&s.chipTextActive]}>{x}</Text></Pressable>)}</View>
-      <TextInput value={serviceDescription} onChangeText={setServiceDescription} placeholder="Describe your experience and services" style={s.input}/>
-      <TextInput value={basePrice} onChangeText={setBasePrice} placeholder="Indicative base price in NGN (optional)" keyboardType="numeric" style={s.input}/>
-      <Pressable style={s.button} onPress={addService}><Text style={s.buttonText}>Add service</Text></Pressable>
-      {services.map(x=><Text key={x.id} style={s.serviceLine}>✓ {x.service_name} {x.is_active?'· Active':'· Inactive'}</Text>)}
-    </View>
-    <View style={s.headRow}><Text style={s.heading}>Available job requests</Text><Pressable onPress={load}><Feather name="refresh-cw" size={16} color={GREEN}/></Pressable></View>
-    {jobs.length===0 ? <Text style={s.empty}>No matching requests are available right now. Add your services and refresh later.</Text> : jobs.map(job=><View key={job.id} style={s.job}>
-      <View style={s.headRow}><Text style={s.jobTitle}>{job.service_category}</Text><Text style={s.status}>New request</Text></View>
-      <Text style={s.copy}>{job.issue_description}</Text>
-      <Text style={s.hint}>The exact customer address remains private until you accept the job.</Text>
-      <View style={s.actions}><Pressable style={[s.button,{flex:1}]} disabled={busy===job.id} onPress={()=>accept(job.id)}>{busy===job.id?<ActivityIndicator color="#fff"/>:<Text style={s.buttonText}>Accept job</Text>}</Pressable><Pressable style={s.secondary} onPress={()=>decline(job.id)}><Text style={s.secondaryText}>Decline</Text></Pressable></View>
-    </View>)}
-    <View style={s.headRow}><Text style={s.heading}>Accepted jobs</Text><Pressable onPress={publishLocation}><Text style={s.locationLink}>Update my location</Text></Pressable></View>
-    {acceptedJobs.length===0 ? <Text style={s.empty}>Accepted jobs will appear here.</Text> : acceptedJobs.map(job=><View key={job.id} style={s.job}>
-      <View style={s.headRow}><Text style={s.jobTitle}>{job.service_category}</Text><Text style={s.status}>{job.status.replace('_',' ')}</Text></View>
-      <Text style={s.copy}>{job.issue_description}</Text>
-      {!job.arrived_at ? <Pressable style={s.button} onPress={()=>confirmArrival(job.id)}><Text style={s.buttonText}>Confirm arrival</Text></Pressable> : <Text style={s.hint}>Arrival confirmed · {job.assessment_ends_at ? 'Assessment started' : 'Waiting for customer to start assessment'}</Text>}
-      <Pressable style={s.secondary} onPress={()=>startLiveTracking(job.id)}><Text style={s.secondaryText}>Start live location sharing</Text></Pressable>
-      {job.assessment_ends_at && !job.quote_amount_ngn ? <>
-        <TextInput value={diagnosis[job.id]||''} onChangeText={v=>setDiagnosis(old=>({...old,[job.id]:v}))} placeholder="Diagnosis" style={s.input}/>
-        <TextInput value={amount[job.id]||''} onChangeText={v=>setAmount(old=>({...old,[job.id]:v}))} placeholder="Quote amount in NGN" keyboardType="numeric" style={s.input}/>
-        <TextInput value={notes[job.id]||''} onChangeText={v=>setNotes(old=>({...old,[job.id]:v}))} placeholder="Materials and quote details" style={s.input}/>
-        <TextInput value={minutes[job.id]||''} onChangeText={v=>setMinutes(old=>({...old,[job.id]:v}))} placeholder="Estimated completion minutes" keyboardType="numeric" style={s.input}/>
-        <Pressable style={s.button} onPress={()=>submitQuote(job.id)}><Text style={s.buttonText}>Submit quote</Text></Pressable>
-      </> : null}
-      {job.quote_amount_ngn!=null ? <Text style={s.copy}>Quote: ₦{Number(job.quote_amount_ngn).toLocaleString('en-NG')} · {job.quote_approved_at ? 'Approved — work may proceed' : 'Awaiting customer approval'}</Text> : null}
-    </View>)}
-  </ScrollView>;
+const GREEN='#075B3B',DARK='#12372B';
+const categories=['Plumbing','Electrical','Cleaning','Carpentry','AC Repair','Painting','Moving','Other'];
+export default function ProviderScreen(){
+ const [userId,setUserId]=useState<string|null>(null),[online,setOnline]=useState(false),[services,setServices]=useState<any[]>([]),[requests,setRequests]=useState<any[]>([]),[jobs,setJobs]=useState<any[]>([]),[history,setHistory]=useState<any[]>([]);
+ const [busy,setBusy]=useState<string|null>(null),[serviceName,setServiceName]=useState('Plumbing'),[description,setDescription]=useState(''),[basePrice,setBasePrice]=useState('');
+ const [diagnosis,setDiagnosis]=useState<Record<string,string>>({}),[amount,setAmount]=useState<Record<string,string>>({}),[notes,setNotes]=useState<Record<string,string>>({}),[minutes,setMinutes]=useState<Record<string,string>>({});
+ const [stats,setStats]=useState({completed:0,earnings:0,rating:0,reviews:0});const [loading,setLoading]=useState(true);
+ const locationWatch=useRef<Location.LocationSubscription|null>(null);
+ const load=useCallback(async()=>{
+  if(!supabase){setLoading(false);return;}const {data:auth}=await supabase.auth.getUser();if(!auth.user){setLoading(false);return;}const uid=auth.user.id;setUserId(uid);
+  const [{data:profile},{data:serviceData},{data:requestData},{data:jobData},{data:historyData},{data:ratingData}]=await Promise.all([
+   supabase.from('profiles').select('is_online,role').eq('id',uid).maybeSingle(),
+   supabase.from('provider_services').select('id,service_name,description,base_price_ngn,is_active').eq('provider_id',uid).order('created_at',{ascending:false}),
+   supabase.from('bookings').select('id,service_category,issue_description,status,created_at').eq('status','requested').is('provider_id',null).order('created_at',{ascending:false}),
+   supabase.from('bookings').select('id,service_category,issue_description,status,accepted_at,arrived_at,assessment_started_at,assessment_ends_at,quote_amount_ngn,quote_notes,diagnosis,estimated_completion_minutes,quote_approved_at').eq('provider_id',uid).in('status',['accepted','in_progress']).order('accepted_at',{ascending:false}),
+   supabase.from('bookings').select('id,status,quote_amount_ngn,created_at').eq('provider_id',uid).eq('status','completed').order('created_at',{ascending:false}).limit(50),
+   supabase.from('booking_ratings').select('rating').eq('reviewee_id',uid).eq('reviewee_role','provider')
+  ]);
+  setOnline(Boolean(profile?.is_online));setServices(serviceData||[]);setRequests(requestData||[]);setJobs(jobData||[]);setHistory(historyData||[]);
+  const ratings=ratingData||[];const earnings=(historyData||[]).reduce((sum:number,b:any)=>sum+Number(b.quote_amount_ngn||0),0);
+  setStats({completed:(historyData||[]).length,earnings,rating:ratings.length?ratings.reduce((sum:number,r:any)=>sum+Number(r.rating),0)/ratings.length:0,reviews:ratings.length});
+  setLoading(false);
+ },[]);
+ useEffect(()=>{
+  void load();if(!supabase)return;let channel:any,mounted=true;
+  void supabase.auth.getUser().then(({data})=>{if(!mounted||!data.user)return;channel=supabase!.channel(createRealtimeChannelName('artisan-bookings-'+data.user.id)).on('postgres_changes',{event:'*',schema:'public',table:'bookings'},()=>{void load();}).subscribe();});
+  return()=>{mounted=false;if(channel&&supabase)void supabase.removeChannel(channel);locationWatch.current?.remove();locationWatch.current=null;};
+ },[load]);
+ async function addService(){if(!supabase||!userId)return;const {error}=await supabase.from('provider_services').insert({provider_id:userId,service_name:serviceName,description:description.trim()||null,base_price_ngn:basePrice?Number(basePrice):null,is_active:true});if(error)Alert.alert('Could not save service',error.message);else{setDescription('');setBasePrice('');await load();}}
+ async function toggleOnline(next:boolean){
+  if(!supabase)return;
+  try{if(next){const permission=await Location.requestForegroundPermissionsAsync();if(!permission.granted)throw new Error('Allow location access to receive nearby job requests.');const pos=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced});const updated=await supabase.rpc('update_provider_profile_location',{p_latitude:pos.coords.latitude,p_longitude:pos.coords.longitude});if(updated.error)throw updated.error;}
+   const result=await supabase.rpc('set_provider_online',{p_online:next});if(result.error)throw result.error;setOnline(next);await load();
+  }catch(e:any){Alert.alert(next?'Could not go online':'Could not change availability',e.message||'Please try again.');}
+ }
+ async function accept(id:string){if(!supabase)return;setBusy(id);const {error}=await supabase.rpc('accept_booking',{p_booking_id:id});setBusy(null);if(error)Alert.alert('Request not accepted',error.message);else await load();}
+ async function decline(id:string){if(!supabase)return;const {error}=await supabase.rpc('decline_booking',{p_booking_id:id});if(error)Alert.alert('Could not decline request',error.message);else await load();}
+ async function arrive(id:string){if(!supabase)return;const {error}=await supabase.rpc('confirm_booking_arrival',{p_booking_id:id});if(error)Alert.alert('Could not confirm arrival',error.message);else await load();}
+ async function startTracking(id:string){if(!supabase)return;try{const permission=await Location.requestForegroundPermissionsAsync();if(!permission.granted)throw new Error('Allow location access to share your journey with the customer.');const first=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High});const {error}=await supabase.rpc('update_booking_provider_location',{p_booking_id:id,p_latitude:first.coords.latitude,p_longitude:first.coords.longitude});if(error)throw error;locationWatch.current?.remove();locationWatch.current=await Location.watchPositionAsync({accuracy:Location.Accuracy.High,timeInterval:10000,distanceInterval:25},async p=>{const result=await supabase!.rpc('update_booking_provider_location',{p_booking_id:id,p_latitude:p.coords.latitude,p_longitude:p.coords.longitude});if(result.error)console.warn('Location sharing failed',result.error.message);});Alert.alert('Live tracking started','Your location is now being shared while this artisan screen remains active.');}catch(e:any){Alert.alert('Could not start tracking',e.message||'Try again.');}}
+ async function submitQuote(id:string){if(!supabase)return;const price=Number(amount[id]),duration=Number(minutes[id]);if(!diagnosis[id]?.trim()||!Number.isFinite(price)||price<0||!Number.isInteger(duration)||duration<=0)return Alert.alert('Complete the quote','Enter a diagnosis, valid NGN amount and estimated completion time.');const {error}=await supabase.rpc('submit_booking_quote',{p_booking_id:id,p_diagnosis:diagnosis[id].trim(),p_quote_amount_ngn:price,p_quote_notes:notes[id]||'',p_estimated_completion_minutes:duration});if(error)Alert.alert('Could not submit quote',error.message);else await load();}
+ async function complete(id:string){if(!supabase)return;Alert.alert('Complete this job?','Only mark the job complete after the work has been finished.',[{text:'Not yet',style:'cancel'},{text:'Mark completed',onPress:async()=>{const {error}=await supabase!.rpc('complete_booking',{p_booking_id:id});if(error)Alert.alert('Could not complete job',error.message);else{Alert.alert('Job completed','The completed job is now in your history.');await load();}}}]);}
+ if(loading)return <View style={s.center}><ActivityIndicator color={GREEN}/></View>;
+ return <View style={s.page}><ScrollView contentContainerStyle={s.content}>
+  <View style={s.top}><View><Text style={s.kicker}>GO HANDY PRO</Text><Text style={s.title}>Your work dashboard</Text></View><Pressable onPress={()=>router.push('/artisan-profile')} style={s.profileButton}><Feather name="user" size={18} color={GREEN}/></Pressable></View>
+  <View style={[s.onlineCard,online&&s.onlineCardOn]}><View style={{flex:1}}><Text style={s.onlineTitle}>{online?'You are online':'You are offline'}</Text><Text style={s.onlineCopy}>{online?'Eligible nearby customers can send you job requests.':'Go online to receive jobs for your active services.'}</Text></View><Pressable onPress={()=>void toggleOnline(!online)} style={[s.onlineButton,online&&s.onlineButtonOn]}><Text style={[s.onlineButtonText,online&&s.onlineButtonTextOn]}>{online?'Go offline':'Go online'}</Text></Pressable></View>
+  <View style={s.stats}>{[[stats.completed,'Completed'],['₦'+stats.earnings.toLocaleString('en-NG'),'Earnings'],[stats.rating?stats.rating.toFixed(1)+' ★':'—','Rating']].map(([v,l])=><View style={s.stat} key={String(l)}><Text style={s.statValue}>{v}</Text><Text style={s.statLabel}>{l}</Text></View>)}</View>
+  <View style={s.panel}><Text style={s.section}>Your services</Text><View style={s.chips}>{categories.map(x=><Pressable key={x} onPress={()=>setServiceName(x)} style={[s.chip,serviceName===x&&s.chipActive]}><Text style={[s.chipText,serviceName===x&&s.chipTextActive]}>{x}</Text></Pressable>)}</View><TextInput value={description} onChangeText={setDescription} placeholder="Describe your experience and services" style={s.input}/><TextInput value={basePrice} onChangeText={setBasePrice} placeholder="Indicative starting price in NGN (optional)" keyboardType="numeric" style={s.input}/><Pressable style={s.button} onPress={addService}><Text style={s.buttonText}>Add service</Text></Pressable>{services.map(x=><Text key={x.id} style={s.serviceLine}>✓ {x.service_name} · {x.is_active?'Active':'Inactive'}</Text>)}</View>
+  <View style={s.sectionRow}><Text style={s.section}>New job requests</Text><Pressable onPress={()=>void load()}><Feather name="refresh-cw" size={17} color={GREEN}/></Pressable></View>
+  {!online?<Text style={s.empty}>Go online to see eligible nearby requests.</Text>:requests.length===0?<Text style={s.empty}>No nearby requests right now. Keep your services active and your location updated.</Text>:requests.map(job=><View key={job.id} style={s.job}><View style={s.jobTop}><Text style={s.jobTitle}>{job.service_category}</Text><Text style={s.status}>New request</Text></View><Text style={s.copy}>{job.issue_description}</Text><Text style={s.hint}>Customer address stays private until you accept.</Text><View style={s.actions}><Pressable disabled={busy===job.id} style={[s.button,{flex:1}]} onPress={()=>void accept(job.id)}>{busy===job.id?<ActivityIndicator color="#fff"/>:<Text style={s.buttonText}>Accept job</Text>}</Pressable><Pressable style={s.secondary} onPress={()=>void decline(job.id)}><Text style={s.secondaryText}>Decline</Text></Pressable></View></View>)}
+  <Text style={s.section}>Active jobs</Text>
+  {jobs.length===0?<Text style={s.empty}>Your accepted jobs will appear here.</Text>:jobs.map(job=><View key={job.id} style={s.job}><View style={s.jobTop}><Text style={s.jobTitle}>{job.service_category}</Text><Text style={s.status}>{job.status.replace('_',' ')}</Text></View><Text style={s.copy}>{job.issue_description}</Text>{!job.arrived_at?<Pressable style={s.button} onPress={()=>void arrive(job.id)}><Text style={s.buttonText}>Confirm arrival</Text></Pressable>:<Text style={s.hint}>Arrival confirmed {job.assessment_ends_at?'· Assessment started':''}</Text>}<Pressable style={s.secondary} onPress={()=>void startTracking(job.id)}><Text style={s.secondaryText}>Share live location</Text></Pressable>{job.assessment_ends_at&&!job.quote_amount_ngn?<><TextInput value={diagnosis[job.id]||''} onChangeText={v=>setDiagnosis(old=>({...old,[job.id]:v}))} placeholder="Assessment diagnosis" style={s.input}/><TextInput value={amount[job.id]||''} onChangeText={v=>setAmount(old=>({...old,[job.id]:v}))} placeholder="Quote amount (NGN)" keyboardType="numeric" style={s.input}/><TextInput value={notes[job.id]||''} onChangeText={v=>setNotes(old=>({...old,[job.id]:v}))} placeholder="Materials and quote details" style={s.input}/><TextInput value={minutes[job.id]||''} onChangeText={v=>setMinutes(old=>({...old,[job.id]:v}))} placeholder="Estimated completion minutes" keyboardType="numeric" style={s.input}/><Pressable style={s.button} onPress={()=>void submitQuote(job.id)}><Text style={s.buttonText}>Send quotation</Text></Pressable></>:null}{job.quote_amount_ngn!=null?<><Text style={s.quote}>₦{Number(job.quote_amount_ngn).toLocaleString('en-NG')}</Text><Text style={s.hint}>{job.quote_approved_at?'Customer approved · Work may proceed':'Waiting for customer approval'}</Text></>:null}{job.status==='in_progress'?<Pressable style={s.complete} onPress={()=>complete(job.id)}><Text style={s.completeText}>Mark job completed</Text></Pressable>:null}</View>)}
+  <View style={s.panel}><Text style={s.section}>Recent completed jobs</Text>{history.length===0?<Text style={s.empty}>Completed jobs will appear here.</Text>:history.slice(0,5).map(x=><View key={x.id} style={s.historyRow}><Text style={s.copy}>{new Date(x.created_at).toLocaleDateString('en-NG')}</Text><Text style={s.historyAmount}>₦{Number(x.quote_amount_ngn||0).toLocaleString('en-NG')}</Text></View>)}</View>
+  <Pressable style={s.profileLink} onPress={()=>router.push('/artisan-profile')}><Text style={s.profileLinkText}>Manage artisan profile and performance</Text><Feather name="arrow-right" color={GREEN}/></Pressable>
+ </ScrollView><View style={s.nav}><Text style={s.navActive}>▦ Dashboard</Text><Link href="/artisan-profile" style={s.navText}>◉ Profile</Link><Link href="/home" style={s.navText}>Customer app</Link></View></View>;
 }
-const s=StyleSheet.create({
- page:{flex:1,backgroundColor:'#F7FAF8'},content:{padding:22,paddingTop:55,paddingBottom:45},back:{color:GREEN,fontWeight:'800',marginBottom:28},kicker:{fontSize:9,fontWeight:'900',letterSpacing:1.4,color:'#7E9186'},title:{fontSize:29,fontWeight:'900',color:'#12372B',marginTop:9},subtitle:{fontSize:12,lineHeight:19,color:'#75847D',marginTop:8,marginBottom:20},panel:{backgroundColor:'#fff',borderRadius:15,padding:14,borderWidth:1,borderColor:'#EAF0EC'},heading:{fontSize:16,fontWeight:'900',color:'#12372B',marginBottom:12},chips:{flexDirection:'row',flexWrap:'wrap',gap:7,marginBottom:12},chip:{paddingHorizontal:10,paddingVertical:8,borderRadius:18,backgroundColor:'#F5F8F6'},chipActive:{backgroundColor:GREEN},chipText:{fontSize:9,fontWeight:'800',color:'#52635A'},chipTextActive:{color:'#fff'},input:{backgroundColor:'#F8FAF8',borderWidth:1,borderColor:'#E5ECE7',borderRadius:10,padding:12,fontSize:11,color:'#12372B',marginTop:8},button:{backgroundColor:GREEN,borderRadius:11,padding:13,alignItems:'center',marginTop:11},buttonText:{fontSize:11,fontWeight:'900',color:'#fff'},actions:{flexDirection:'row',gap:8},secondary:{borderWidth:1,borderColor:GREEN,borderRadius:11,padding:12,alignItems:'center',justifyContent:'center',marginTop:11},secondaryText:{fontSize:10,fontWeight:'900',color:GREEN},locationLink:{fontSize:10,fontWeight:'900',color:GREEN},serviceLine:{fontSize:10,color:GREEN,marginTop:9},headRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:20},job:{backgroundColor:'#fff',borderRadius:14,padding:14,marginBottom:10,borderWidth:1,borderColor:'#EAF0EC'},jobTitle:{fontSize:13,fontWeight:'900',color:'#12372B'},status:{fontSize:9,fontWeight:'900',color:GREEN},copy:{fontSize:11,lineHeight:17,color:'#52635A',marginTop:8},hint:{fontSize:9,lineHeight:14,color:'#75847D',marginTop:8},empty:{fontSize:11,lineHeight:17,color:'#75847D',marginBottom:8}
-});
+const s=StyleSheet.create({page:{flex:1,backgroundColor:'#F7FAF8'},content:{padding:19,paddingTop:45,paddingBottom:30,maxWidth:780,width:'100%',alignSelf:'center'},center:{flex:1,alignItems:'center',justifyContent:'center'},top:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},kicker:{fontSize:9,fontWeight:'900',letterSpacing:1.3,color:'#839188'},title:{fontSize:25,fontWeight:'900',color:DARK,marginTop:6},profileButton:{backgroundColor:'#EAF3ED',padding:12,borderRadius:13},onlineCard:{backgroundColor:'#FCEFEA',borderRadius:15,padding:15,marginTop:17,flexDirection:'row',alignItems:'center',gap:12},onlineCardOn:{backgroundColor:'#EAF3ED'},onlineTitle:{fontSize:14,fontWeight:'900',color:DARK},onlineCopy:{fontSize:9,lineHeight:14,color:'#68776F',marginTop:4},onlineButton:{backgroundColor:GREEN,paddingHorizontal:14,paddingVertical:10,borderRadius:10},onlineButtonOn:{backgroundColor:'#fff',borderWidth:1,borderColor:GREEN},onlineButtonText:{fontSize:10,fontWeight:'900',color:'#fff'},onlineButtonTextOn:{color:GREEN},stats:{flexDirection:'row',gap:8,marginTop:11},stat:{flex:1,backgroundColor:'#fff',borderRadius:13,borderWidth:1,borderColor:'#E8EEE9',padding:12},statValue:{fontSize:15,fontWeight:'900',color:GREEN},statLabel:{fontSize:8,color:'#75847D',marginTop:4},panel:{backgroundColor:'#fff',borderWidth:1,borderColor:'#E8EEE9',borderRadius:14,padding:14,marginTop:13},section:{fontSize:14,fontWeight:'900',color:DARK,marginTop:18,marginBottom:10},chips:{flexDirection:'row',flexWrap:'wrap',gap:6},chip:{paddingHorizontal:10,paddingVertical:8,borderRadius:18,backgroundColor:'#F2F5F3'},chipActive:{backgroundColor:GREEN},chipText:{fontSize:9,fontWeight:'800',color:'#52635A'},chipTextActive:{color:'#fff'},input:{backgroundColor:'#FAFCFA',borderWidth:1,borderColor:'#E5ECE7',borderRadius:10,padding:11,fontSize:11,color:DARK,marginTop:8},button:{backgroundColor:GREEN,borderRadius:10,padding:12,alignItems:'center',marginTop:10},buttonText:{fontSize:10,fontWeight:'900',color:'#fff'},serviceLine:{fontSize:10,color:GREEN,marginTop:8},sectionRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},job:{backgroundColor:'#fff',borderWidth:1,borderColor:'#E8EEE9',borderRadius:14,padding:14,marginTop:9},jobTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},jobTitle:{fontSize:12,fontWeight:'900',color:DARK},status:{fontSize:9,fontWeight:'900',color:GREEN,textTransform:'capitalize'},copy:{fontSize:10,lineHeight:16,color:'#52635A',marginTop:7},hint:{fontSize:9,lineHeight:14,color:'#75847D',marginTop:6},actions:{flexDirection:'row',alignItems:'center',gap:8},secondary:{borderWidth:1,borderColor:GREEN,borderRadius:10,padding:11,alignItems:'center',marginTop:10},secondaryText:{fontSize:10,fontWeight:'900',color:GREEN},quote:{fontSize:17,fontWeight:'900',color:GREEN,marginTop:9},complete:{backgroundColor:'#EAF3ED',borderRadius:10,padding:12,alignItems:'center',marginTop:12},completeText:{fontSize:10,fontWeight:'900',color:GREEN},empty:{fontSize:10,color:'#75847D',lineHeight:16,marginTop:5},historyRow:{flexDirection:'row',justifyContent:'space-between',paddingVertical:8,borderBottomWidth:1,borderBottomColor:'#EEF2EF'},historyAmount:{fontSize:10,fontWeight:'900',color:GREEN},profileLink:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',backgroundColor:'#EAF3ED',padding:14,borderRadius:12,marginTop:13},profileLinkText:{fontSize:10,fontWeight:'900',color:GREEN},nav:{height:59,backgroundColor:'#fff',borderTopWidth:1,borderTopColor:'#E8EEE9',flexDirection:'row',justifyContent:'space-around',alignItems:'center'},navActive:{fontSize:10,fontWeight:'900',color:GREEN},navText:{fontSize:10,color:'#809087'}});
