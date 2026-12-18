@@ -20,7 +20,7 @@ const agents = [
   { name: 'Charlotte Hayes', role: 'Quality Assurance', initials: 'CH', color: '#E5F2F2', focus: 'Response quality and policy checks' },
 ];
 type AgentReport = { id: string; agent_name: string; display_name: string; title: string; status: 'completed'|'blocked'|'needs_human_approval'; summary: string; actions_taken: string[]; limitations: string[]; next_step: string; reported_at: string; };
-const API_URL = process.env.EXPO_PUBLIC_GO_HANDY_API_URL;
+const REPORTS_FUNCTION = 'go-handy-agent-reports';
 export default function OfficeScreen() {
   const [filter, setFilter] = useState('All');
   const [selected, setSelected] = useState('Alex Morgan');
@@ -30,16 +30,16 @@ export default function OfficeScreen() {
   const [accessState, setAccessState] = useState<'checking'|'admin'|'denied'|'setup'|'error'>('checking');
   const [notice, setNotice] = useState('Checking administrator access…');
   const loadReports = useCallback(async () => {
-    if (!supabase || !API_URL) { setAccessState('setup'); setNotice(!supabase ? 'Supabase is not configured in this app build.' : 'Set EXPO_PUBLIC_GO_HANDY_API_URL to your deployed Go Handy API URL.'); setLoading(false); setRefreshing(false); return; }
+    if (!supabase) { setAccessState('setup'); setNotice('Supabase is not configured in this app build.'); setLoading(false); setRefreshing(false); return; }
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { setAccessState('denied'); setNotice('Sign in with your Go Handy administrator account.'); return; }
       const { data: profile, error: profileError } = await supabase.from('profiles').select('role').eq('id', session.user.id).maybeSingle();
       if (profileError || profile?.role !== 'admin') { setAccessState('denied'); setNotice('This area is restricted to Go Handy administrators.'); return; }
       setAccessState('admin');
-      const response = await fetch(API_URL.replace(/\/$/, '') + '/admin/agent-reports?limit=100', { headers: { Authorization: 'Bearer ' + session.access_token } });
-      if (!response.ok) throw new Error(response.status === 401 ? 'Session expired. Sign in again.' : response.status === 403 ? 'Administrator access required.' : 'Could not load agent reports.');
-      const payload = await response.json(); setReports(Array.isArray(payload.reports) ? payload.reports : []); setNotice('Live report history connected.');
+      const { data: payload, error: invokeError } = await supabase.functions.invoke(REPORTS_FUNCTION + '?limit=100', { method: 'GET' });
+      if (invokeError) throw new Error(invokeError.message || 'Could not load agent reports.');
+      setReports(Array.isArray(payload?.reports) ? payload.reports : []); setNotice('Live report history connected.');
     } catch (error) { setAccessState('error'); setNotice(error instanceof Error ? error.message : 'Unable to connect to the Go Handy API.'); }
     finally { setLoading(false); setRefreshing(false); }
   }, []);
