@@ -8,14 +8,14 @@ const DARK = '#15372B';
 const MUTED = '#7B8982';
 const agents = [
   { name: 'Alex Morgan', role: 'Chief AI Orchestrator', initials: 'AM', color: '#E7F0FF', focus: 'Coordinates the specialist team' },
-  { name: 'Olivia Bennett', role: 'Product Strategist', initials: 'OB', color: '#F3EAFE', focus: 'Product insights and priorities' },
+  { name: 'Todd Walker', role: 'Product Strategist', initials: 'OB', color: '#F3EAFE', focus: 'Product insights and priorities' },
   { name: 'Sophie Carter', role: 'Customer Experience', initials: 'SC', color: '#FCEBDD', focus: 'Customer questions and guidance' },
   { name: 'Ethan Brooks', role: 'Artisan Matching', initials: 'EB', color: '#E2F3EC', focus: 'Provider discovery and matching' },
   { name: 'Jacob Turner', role: 'Booking Coordinator', initials: 'JT', color: '#E5F1FA', focus: 'Booking requests and changes' },
   { name: 'Emma Clarke', role: 'Customer Support', initials: 'EC', color: '#FBE8EB', focus: 'Support cases and escalation' },
   { name: 'Amelia Foster', role: 'Artisan Onboarding', initials: 'AF', color: '#F6F0DD', focus: 'Provider registration and setup' },
   { name: 'Grace Mitchell', role: 'Trust and Safety', initials: 'GM', color: '#FDE9E3', focus: 'Risk flags and human escalation' },
-  { name: 'Lucas Reed', role: 'Marketplace Intelligence', initials: 'LR', color: '#E8EAFB', focus: 'Authorised marketplace reporting' },
+  { name: 'Jason Reed', role: 'Marketplace Intelligence', initials: 'LR', color: '#E8EAFB', focus: 'Authorised marketplace reporting' },
   { name: 'Charlotte Hayes', role: 'Quality Assurance', initials: 'CH', color: '#E5F2F2', focus: 'Response quality and policy checks' },
 ];
 export default function OfficeScreen() {
