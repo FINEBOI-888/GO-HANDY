@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { supabase } from '../src/lib/supabase';
+import { getAccountDestination } from '../src/lib/account-routing';
 
 const GREEN = '#075B3B', DARK = '#12372B', ORANGE = '#F58A24';
 type Mode = 'login' | 'register';
@@ -45,7 +46,7 @@ export default function LoginScreen() {
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: email.trim().toLowerCase(),
           password,
-          options: { data: { full_name: name.trim(), role } },
+          options: { data: { full_name: name.trim(), role: role === 'provider' ? 'provider_applicant' : 'customer' } },
         });
         if (signUpError) throw signUpError;
 
@@ -53,10 +54,10 @@ export default function LoginScreen() {
           const { error: profileError } = await supabase.from('profiles').upsert({
             id: data.user.id,
             full_name: name.trim(),
-            role,
+            role: 'customer',
           });
           if (profileError) throw profileError;
-          router.replace('/home');
+          router.replace(role === 'provider' ? '/provider-onboarding' : '/home');
         } else {
           setMessage('Your account has been created. Check your email for the confirmation link, then sign in here.');
           setMode('login');
@@ -68,20 +69,9 @@ export default function LoginScreen() {
         });
         if (signInError) throw signInError;
         if (data.user) {
-          const { data: profile, error: profileError } = await supabase
-            .from('profiles').select('role').eq('id', data.user.id).maybeSingle();
-          if (profileError) throw profileError;
-          if (!profile) {
-            const metadataRole = data.user.user_metadata?.role === 'provider' ? 'provider' : 'customer';
-            const { error: createProfileError } = await supabase.from('profiles').upsert({
-              id: data.user.id,
-              full_name: data.user.user_metadata?.full_name || data.user.email || 'Go Handy user',
-              role: metadataRole,
-            });
-            if (createProfileError) throw createProfileError;
-          }
+          const destination = await getAccountDestination(data.user);
+          router.replace(destination);
         }
-        router.replace('/home');
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
