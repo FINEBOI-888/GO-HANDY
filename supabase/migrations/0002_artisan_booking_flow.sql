@@ -61,7 +61,7 @@ create or replace function public.can_provider_view_booking(p_booking_id uuid)
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from public.bookings b
-    join public.profiles p on p.id = auth.uid() and p.role = 'provider'
+    join public.profiles p on p.id = auth.uid() and p.role = 'provider' and p.provider_status = 'approved'
     join public.provider_locations pl on pl.provider_id = p.id
     join public.provider_services ps on ps.provider_id = p.id and ps.is_active = true
       and lower(trim(ps.service_name)) = lower(trim(b.service_category))
@@ -90,7 +90,7 @@ for select to authenticated using (
   exists (
     select 1 from public.bookings b
     where b.id = booking_id
-      and (b.customer_id = auth.uid() or b.provider_id = auth.uid())
+      and (b.customer_id = auth.uid() or (b.provider_id = auth.uid() and b.accepted_at is not null))
   )
 );
 
@@ -129,7 +129,7 @@ create or replace function public.update_provider_profile_location(
 ) returns void language plpgsql security definer set search_path = public as $$
 begin
   if p_latitude not between -90 and 90 or p_longitude not between -180 and 180 then raise exception 'Invalid coordinates'; end if;
-  if not exists (select 1 from public.profiles where id = auth.uid() and role = 'provider') then raise exception 'Only an artisan profile can publish a service location'; end if;
+  if not exists (select 1 from public.profiles where id = auth.uid() and role = 'provider' and provider_status = 'approved') then raise exception 'Only an approved artisan profile can publish a service location'; end if;
   insert into public.provider_locations(provider_id,latitude,longitude,updated_at)
   values(auth.uid(),p_latitude,p_longitude,now())
   on conflict(provider_id) do update set latitude=excluded.latitude,longitude=excluded.longitude,updated_at=now();
@@ -142,7 +142,7 @@ create or replace function public.accept_booking(p_booking_id uuid) returns void
 begin
   update public.bookings b set provider_id = auth.uid(), status = 'accepted', accepted_at = now()
   where b.id = p_booking_id and b.status = 'requested' and b.provider_id is null
-    and exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'provider'
+    and exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'provider' and p.provider_status = 'approved'
       and exists (select 1 from public.provider_locations pl where pl.provider_id=p.id
         and b.customer_latitude is not null and b.customer_longitude is not null
         and 3958.7613 * 2 * asin(sqrt(
@@ -159,21 +159,38 @@ $$;
 revoke all on function public.accept_booking(uuid) from public;
 grant execute on function public.accept_booking(uuid) to authenticated;
 
-create or replace function public.decline_booking(p_booking_id uuid) returns void language plpgsql security definer set search_path = public as $$
+create or replace function public.decline_booking(p_booking_id uuid) returns void language plpgsql security definer set search_path = public as $
 begin
-  if not exists (select 1 from public.profiles where id = auth.uid() and role = 'provider') then
-    raise exception 'Only artisans can decline a request';
+  if auth.uid() is null or not exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'provider' and provider_status = 'approved'
+  ) then
+    raise exception 'Only an approved artisan can decline a request';
   end if;
-  if not exists (select 1 from public.bookings b join public.provider_services ps
-    on ps.provider_id = auth.uid() and ps.is_active = true
-    and lower(trim(ps.service_name)) = lower(trim(b.service_category))
-    where b.id = p_booking_id and b.status = 'requested' and b.provider_id is null) then
-    raise exception 'This request is no longer available to you';
+  if not exists (
+    select 1
+    from public.bookings b
+    join public.provider_locations pl on pl.provider_id = auth.uid()
+    join public.provider_services ps on ps.provider_id = auth.uid()
+      and ps.is_active = true
+      and lower(trim(ps.service_name)) = lower(trim(b.service_category))
+    where b.id = p_booking_id
+      and b.status = 'requested'
+      and b.provider_id is null
+      and b.customer_latitude is not null
+      and b.customer_longitude is not null
+      and 3958.7613 * 2 * asin(sqrt(
+        power(sin(radians(pl.latitude - b.customer_latitude) / 2), 2)
+        + cos(radians(b.customer_latitude)) * cos(radians(pl.latitude))
+        * power(sin(radians(pl.longitude - b.customer_longitude) / 2), 2)
+      )) <= b.match_radius_miles
+  ) then
+    raise exception 'This request is no longer available or is outside your eligible service area';
   end if;
   insert into public.booking_declines (booking_id, provider_id)
   values (p_booking_id, auth.uid()) on conflict do nothing;
 end;
-$$;
+$;
 revoke all on function public.decline_booking(uuid) from public;
 grant execute on function public.decline_booking(uuid) to authenticated;
 
