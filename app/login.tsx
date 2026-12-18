@@ -40,6 +40,7 @@ export default function LoginScreen() {
     }
 
     setBusy(true);
+    let destination: '/provider' | '/home' = '/home';
     try {
       if (mode === 'register') {
         const { data, error: signUpError } = await supabase.auth.signUp({
@@ -56,7 +57,8 @@ export default function LoginScreen() {
             role,
           });
           if (profileError) throw profileError;
-          router.replace('/home');
+          destination = role === 'provider' ? '/provider' : '/home';
+          router.replace(destination);
         } else {
           setMessage('Your account has been created. Check your email for the confirmation link, then sign in here.');
           setMode('login');
@@ -71,6 +73,7 @@ export default function LoginScreen() {
           const { data: profile, error: profileError } = await supabase
             .from('profiles').select('role').eq('id', data.user.id).maybeSingle();
           if (profileError) throw profileError;
+          if (profile?.role === 'provider') destination = '/provider';
           if (!profile) {
             const metadataRole = data.user.user_metadata?.role === 'provider' ? 'provider' : 'customer';
             const { error: createProfileError } = await supabase.from('profiles').upsert({
@@ -79,9 +82,10 @@ export default function LoginScreen() {
               role: metadataRole,
             });
             if (createProfileError) throw createProfileError;
+            destination = metadataRole === 'provider' ? '/provider' : '/home';
           }
         }
-        router.replace('/home');
+        router.replace(destination);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
@@ -111,7 +115,7 @@ export default function LoginScreen() {
   return <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <View style={s.brandRow}><View style={s.brandMark}><MaterialCommunityIcons name="home-variant" size={24} color="#fff"/></View><Text style={s.brand}>Go <Text style={{color:ORANGE}}>Handy</Text></Text></View>
-      <View style={s.hero}><Text style={s.eyebrow}>YOUR EVERYDAY HELP, ALL IN ONE PLACE</Text><Text style={s.heroTitle}>Get things done. The handy way.</Text><Text style={s.heroCopy}>Discover trusted local services and shop for the things you need to fix, improve and care for your home.</Text><View style={s.heroIcons}><View style={s.heroIcon}><Feather name="tool" size={19} color="#fff"/></View><View style={s.heroIcon}><Feather name="shopping-bag" size={19} color="#fff"/></View><View style={s.heroIcon}><Feather name="shield-check" size={19} color="#fff"/></View></View></View>
+      <View style={s.hero}><Text style={s.eyebrow}>YOUR EVERYDAY HELP, ALL IN ONE PLACE</Text><Text style={s.heroTitle}>Get things done. The handy way.</Text><Text style={s.heroCopy}>Discover trusted local services and shop for the things you need to fix, improve and care for your home.</Text><View style={s.heroIcons}><View style={s.heroIcon}><Feather name="tool" size={19} color="#fff"/></View><View style={s.heroIcon}><Feather name="shopping-bag" size={19} color="#fff"/></View><View style={s.heroIcon}><Feather name="shield" size={19} color="#fff"/></View></View></View>
       <View style={s.formCard}>
         <Text style={s.title}>{mode === 'login' ? 'Welcome back' : 'Create your account'}</Text>
         <Text style={s.subtitle}>{mode === 'login' ? 'Sign in to continue to Go Handy.' : 'Join Go Handy and make everyday tasks easier.'}</Text>

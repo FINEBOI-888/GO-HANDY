@@ -1,0 +1,40 @@
+name: Go Handy CI
+
+on:
+  pull_request:
+    branches:
+      - feature/artisan-booking-flow
+  push:
+    branches:
+      - feature/artisan-booking-flow
+  workflow_dispatch:
+
+jobs:
+  typecheck-and-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install mobile app dependencies
+        run: npm install
+      - name: Check Expo dependency compatibility
+        run: npx expo install --check
+      - name: Typecheck mobile app
+        run: npm run typecheck
+      - name: Audit mobile production dependencies
+        continue-on-error: true
+        run: npm audit --omit=dev
+      - name: Install API server dependencies
+        working-directory: server
+        run: npm install
+      - name: Typecheck API server
+        working-directory: server
+        run: npm run typecheck
+      - name: Audit API server production dependencies
+        working-directory: server
+        continue-on-error: true
+        run: npm audit --omit=dev

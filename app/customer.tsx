@@ -1,6 +1,94 @@
-import { Link } from 'expo-router';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
-const green='#075B3B';
-export default function CustomerScreen(){return <ScrollView style={s.page} contentContainerStyle={s.content}><Link href="/" style={s.back}>‹  Back to home</Link><Text style={s.kicker}>GO HANDY MARKETPLACE</Text><Text style={s.title}>Find the right professional.</Text><Text style={s.subtitle}>Browse trusted local experts and request the help you need.</Text><View style={s.search}><Feather name="search" size={18} color="#829188"/><Text style={s.searchText}>Search electricians, plumbers...</Text><Feather name="sliders" size={17} color={green}/></View><Text style={s.heading}>Popular services</Text>{[['flash','Electrical repairs','From ₦8,000'],['water','Plumbing','From ₦6,500'],['broom','Home cleaning','From ₦10,000'],['hammer','Carpentry','Get a quote'],['air-conditioner','AC installation','Get a quote']].map(([icon,name,price])=><View key={name} style={s.service}><View style={s.icon}><MaterialCommunityIcons name={icon as any} size={23} color={green}/></View><View style={{flex:1}}><Text style={s.serviceName}>{name}</Text><Text style={s.price}>{price}</Text></View><Feather name="chevron-right" size={18} color="#94A39A"/></View>)}<View style={s.notice}><Feather name="info" size={16} color={green}/><Text style={s.noticeText}>Preview mode: these are sample categories and indicative prices. Live provider search and bookings will connect after backend setup.</Text></View><Pressable style={s.button}><Text style={s.buttonText}>Continue exploring</Text></Pressable></ScrollView>}
-const s=StyleSheet.create({page:{flex:1,backgroundColor:'#F7FAF8'},content:{padding:22,paddingTop:55},back:{color:green,fontWeight:'800',marginBottom:30},kicker:{fontSize:9,fontWeight:'900',letterSpacing:1.5,color:'#7E9186'},title:{fontSize:29,fontWeight:'900',color:'#12372B',lineHeight:34,marginTop:9},subtitle:{fontSize:13,lineHeight:20,color:'#75847D',marginTop:9,marginBottom:22},search:{height:52,borderRadius:14,backgroundColor:'#fff',borderWidth:1,borderColor:'#E7EEE9',paddingHorizontal:14,flexDirection:'row',alignItems:'center',gap:10},searchText:{flex:1,fontSize:12,color:'#9AA69F'},heading:{fontSize:17,fontWeight:'900',color:'#12372B',marginTop:28,marginBottom:13},service:{backgroundColor:'#fff',padding:13,borderRadius:15,marginBottom:10,flexDirection:'row',alignItems:'center',gap:12,borderWidth:1,borderColor:'#EAF0EC'},icon:{width:43,height:43,borderRadius:13,backgroundColor:'#EAF3ED',alignItems:'center',justifyContent:'center'},serviceName:{fontSize:13,fontWeight:'900',color:'#12372B'},price:{fontSize:10,color:'#75847D',marginTop:4},notice:{marginTop:15,padding:13,backgroundColor:'#EAF3ED',borderRadius:13,flexDirection:'row',gap:9},noticeText:{flex:1,fontSize:10,lineHeight:16,color:'#52635A'},button:{marginTop:20,backgroundColor:'#075B3B',borderRadius:13,padding:16,alignItems:'center'},buttonText:{color:'#fff',fontSize:12,fontWeight:'900'}});
+import { useEffect, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { router, Link } from 'expo-router';
+import * as Location from 'expo-location';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { supabase } from '../src/lib/supabase';
+
+const GREEN = '#075B3B';
+const DARK = '#12372B';
+const categories = ['Plumbing', 'Electrical', 'Cleaning', 'Carpentry', 'AC Repair', 'Painting', 'Moving', 'Other'];
+
+export default function CustomerBookingScreen() {
+  const { category: initialCategory } = useLocalSearchParams<{ category?: string }>();
+  const [category, setCategory] = useState('Plumbing');
+  useEffect(() => {
+    if (typeof initialCategory === 'string' && categories.includes(initialCategory)) setCategory(initialCategory);
+  }, [initialCategory]);
+  const [issue, setIssue] = useState('');
+  const [address, setAddress] = useState('');
+  const [radius, setRadius] = useState(5);
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (!supabase) return Alert.alert('Connection unavailable', 'Please check the app connection and try again.');
+    if (!issue.trim() || !address.trim()) return Alert.alert('More details needed', 'Describe the job and enter the service address.');
+    setBusy(true);
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (!permission.granted) throw new Error('Allow location access so we can find nearby artisans.');
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const result = await supabase.rpc('create_booking_request', {
+        p_category: category,
+        p_issue: issue.trim(),
+        p_address: address.trim(),
+        p_latitude: position.coords.latitude,
+        p_longitude: position.coords.longitude,
+        p_radius_miles: radius,
+      });
+      if (result.error) throw result.error;
+      const bookingId = result.data as string;
+      if (!bookingId) throw new Error('The request was sent but no booking reference was returned.');
+      router.replace({ pathname: '/booking-tracking', params: { id: bookingId } });
+    } catch (error) {
+      Alert.alert('Could not send request', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <View style={s.page}>
+    <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <Link href="/home" style={s.back}>‹  Home</Link>
+      <Text style={s.kicker}>GO HANDY · BOOK A PROFESSIONAL</Text>
+      <Text style={s.title}>What needs fixing?</Text>
+      <Text style={s.subtitle}>Tell us what you need. We’ll look for eligible artisans near your service location.</Text>
+      <Text style={s.heading}>Choose a service</Text>
+      <View style={s.chips}>{categories.map(item => <Pressable key={item} onPress={() => setCategory(item)} style={[s.chip, category === item && s.chipActive]}><Text style={[s.chipText, category === item && s.chipTextActive]}>{item}</Text></Pressable>)}</View>
+      <Text style={s.label}>Search radius</Text>
+      <View style={s.chips}>{[5, 10, 15, 25].map(value => <Pressable key={value} onPress={() => setRadius(value)} style={[s.chip, radius === value && s.chipActive]}><Text style={[s.chipText, radius === value && s.chipTextActive]}>{value} miles</Text></Pressable>)}</View>
+      <Text style={s.label}>Describe the problem</Text>
+      <TextInput value={issue} onChangeText={setIssue} placeholder="For example: the kitchen sink pipe is leaking..." multiline style={[s.input, s.multiline]} />
+      <Text style={s.label}>Service address</Text>
+      <TextInput value={address} onChangeText={setAddress} placeholder="Enter the address where help is needed" style={s.input} />
+      <Text style={s.hint}>Your exact address is kept private until an artisan accepts the request.</Text>
+      <Pressable onPress={submit} disabled={busy} style={[s.button, busy && { opacity: 0.65 }]}>
+        {busy ? <ActivityIndicator color="#fff" /> : <><Feather name="search" size={16} color="#fff"/><Text style={s.buttonText}>Find available professionals</Text></>}
+      </Pressable>
+      <View style={s.notice}><Feather name="shield" size={17} color={GREEN}/><Text style={s.noticeText}>The first twenty-minute assessment is free. Repair work starts only after you review and approve the artisan’s quotation.</Text></View>
+    </ScrollView>
+    <View style={s.tabs}>
+      <Link href="/home" style={s.tab}>⌂  Home</Link>
+      <Link href="/explore" style={s.tab}>⌕  Explore</Link>
+      <Link href="/bookings" style={s.tab}>▣  Bookings</Link>
+      <Link href="/profile" style={s.tab}>◉  Profile</Link>
+    </View>
+  </View>;
+}
+
+const s = StyleSheet.create({
+  page:{flex:1,backgroundColor:'#F7FAF8'},content:{padding:22,paddingTop:50,paddingBottom:36,maxWidth:680,width:'100%',alignSelf:'center'},
+  back:{color:GREEN,fontWeight:'800',marginBottom:24},kicker:{fontSize:9,fontWeight:'900',letterSpacing:1.4,color:'#7E9186'},
+  title:{fontSize:29,fontWeight:'900',color:DARK,marginTop:9},subtitle:{fontSize:12,lineHeight:19,color:'#75847D',marginTop:8,marginBottom:14},
+  heading:{fontSize:16,fontWeight:'900',color:DARK,marginTop:17,marginBottom:11},chips:{flexDirection:'row',flexWrap:'wrap',gap:8},
+  chip:{paddingHorizontal:13,paddingVertical:10,borderRadius:20,backgroundColor:'#fff',borderWidth:1,borderColor:'#E5ECE7'},
+  chipActive:{backgroundColor:GREEN,borderColor:GREEN},chipText:{fontSize:10,fontWeight:'800',color:'#65756C'},chipTextActive:{color:'#fff'},
+  label:{fontSize:11,fontWeight:'900',color:DARK,marginTop:18,marginBottom:7},
+  input:{backgroundColor:'#fff',borderWidth:1,borderColor:'#E5ECE7',borderRadius:12,padding:14,fontSize:12,color:DARK},
+  multiline:{height:110,textAlignVertical:'top'},hint:{fontSize:10,color:'#75847D',marginTop:7,lineHeight:15},
+  button:{marginTop:20,backgroundColor:GREEN,borderRadius:13,padding:16,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:9},
+  buttonText:{color:'#fff',fontSize:12,fontWeight:'900'},notice:{marginTop:18,padding:14,backgroundColor:'#EAF3ED',borderRadius:13,flexDirection:'row',gap:10,alignItems:'flex-start'},
+  noticeText:{flex:1,fontSize:10,lineHeight:16,color:'#52635A'},tabs:{height:60,backgroundColor:'#fff',borderTopWidth:1,borderTopColor:'#E8EEE9',flexDirection:'row',alignItems:'center',justifyContent:'space-around'},
+  tab:{fontSize:10,color:GREEN,fontWeight:'800'}
+});
