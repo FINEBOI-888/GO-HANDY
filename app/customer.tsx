@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { supabase } from '../src/lib/supabase';
 
@@ -16,6 +17,7 @@ export default function CustomerScreen() {
   const [message, setMessage] = useState('');
   const [bookings, setBookings] = useState<any[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
+  const [radius, setRadius] = useState(5);
 
   useEffect(() => {
     if (!supabase) return;
@@ -25,8 +27,7 @@ export default function CustomerScreen() {
       setUserId(data.user.id);
       loadBookings(data.user.id);
     });
-    supabase.from('provider_services').select('id,service_name,description,base_price_ngn,provider_id').eq('is_active', true)
-      .then(({ data }) => { if (mounted) setServices(data || []); });
+
     return () => { mounted = false; };
   }, []);
 
@@ -43,27 +44,18 @@ export default function CustomerScreen() {
     if (!issue.trim() || !address.trim()) { Alert.alert('A little more detail', 'Describe the problem and enter the service address.'); return; }
     setBusy(true); setMessage('');
     try {
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) throw new Error('Please sign in again.');
-      const matching = services.find(x => x.service_name.toLowerCase() === category.toLowerCase());
-      const { data: booking, error } = await supabase.from('bookings').insert({
-        customer_id: auth.user.id, provider_id: null, service_id: null,
-        service_category: category, issue_description: issue.trim(),
-        address: 'Address shared privately after an artisan accepts',
-        notes: 'Customer address stored in booking_private_details.',
-        status: 'requested'
-      }).select('id').single();
-      if (error) throw error;
-      const { error: privateError } = await supabase.from('booking_private_details').insert({
-        booking_id: booking.id, service_address: address.trim()
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (!permission.granted) throw new Error('Allow location access so we can find artisans within your selected radius.');
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const { data, error } = await supabase.rpc('create_booking_request', {
+        p_category: category, p_issue: issue.trim(), p_address: address.trim(),
+        p_latitude: position.coords.latitude, p_longitude: position.coords.longitude,
+        p_radius_miles: radius
       });
-      if (privateError) {
-        await supabase.from('bookings').delete().eq('id', booking.id);
-        throw privateError;
-      }
+      if (error) throw error;
       setIssue(''); setAddress('');
-      setMessage(matching ? 'Request sent to eligible artisans. They can accept it from their job inbox.' : 'Request created. Add matching artisan services to make it available to providers.');
-      await loadBookings(auth.user.id);
+      setMessage('Your request has been sent to eligible artisans within ' + radius + ' miles. We will show it to more artisans if you expand the search.');
+      await loadBookings();
     } catch (e: any) {
       Alert.alert('Could not send request', e.message || 'Please try again.');
     } finally { setBusy(false); }
@@ -90,6 +82,7 @@ export default function CustomerScreen() {
     <Text style={s.subtitle}>Describe the job. We’ll make it available to eligible artisans, starting within five miles where location data is available.</Text>
     <Text style={s.heading}>Choose a service</Text>
     <View style={s.chips}>{CATEGORIES.map(c => <Pressable key={c} onPress={() => setCategory(c)} style={[s.chip, category === c && s.chipActive]}><Text style={[s.chipText, category === c && s.chipTextActive]}>{c}</Text></Pressable>)}</View>
+    <Text style={s.label}>Search radius</Text><View style={s.chips}>{[5,10,15,25].map(v => <Pressable key={v} onPress={() => setRadius(v)} style={[s.chip, radius === v && s.chipActive]}><Text style={[s.chipText, radius === v && s.chipTextActive]}>{v} miles</Text></Pressable>)}</View>
     <Text style={s.label}>Describe the problem</Text>
     <TextInput value={issue} onChangeText={setIssue} placeholder="For example: the kitchen sink pipe is leaking..." multiline style={[s.input, s.multiline]} />
     <Text style={s.label}>Service address</Text>
