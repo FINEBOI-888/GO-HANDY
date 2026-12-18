@@ -159,7 +159,7 @@ $$;
 revoke all on function public.accept_booking(uuid) from public;
 grant execute on function public.accept_booking(uuid) to authenticated;
 
-create or replace function public.decline_booking(p_booking_id uuid) returns void language plpgsql security definer set search_path = public as $
+create or replace function public.decline_booking(p_booking_id uuid) returns void language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is null or not exists (
     select 1 from public.profiles
