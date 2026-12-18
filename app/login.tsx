@@ -40,6 +40,7 @@ export default function LoginScreen() {
     }
 
     setBusy(true);
+    let destination: '/provider' | '/home' = '/home';
     try {
       if (mode === 'register') {
         const { data, error: signUpError } = await supabase.auth.signUp({
@@ -56,7 +57,8 @@ export default function LoginScreen() {
             role,
           });
           if (profileError) throw profileError;
-          router.replace('/home');
+          destination = role === 'provider' ? '/provider' : '/home';
+          router.replace(destination);
         } else {
           setMessage('Your account has been created. Check your email for the confirmation link, then sign in here.');
           setMode('login');
@@ -71,6 +73,7 @@ export default function LoginScreen() {
           const { data: profile, error: profileError } = await supabase
             .from('profiles').select('role').eq('id', data.user.id).maybeSingle();
           if (profileError) throw profileError;
+          if (profile?.role === 'provider') destination = '/provider';
           if (!profile) {
             const metadataRole = data.user.user_metadata?.role === 'provider' ? 'provider' : 'customer';
             const { error: createProfileError } = await supabase.from('profiles').upsert({
@@ -79,9 +82,10 @@ export default function LoginScreen() {
               role: metadataRole,
             });
             if (createProfileError) throw createProfileError;
+            destination = metadataRole === 'provider' ? '/provider' : '/home';
           }
         }
-        router.replace('/home');
+        router.replace(destination);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
