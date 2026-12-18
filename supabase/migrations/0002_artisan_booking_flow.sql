@@ -57,31 +57,31 @@ drop policy if exists "booking participants update bookings" on public.bookings;
 drop policy if exists "participants update bookings" on public.bookings;
 drop policy if exists "customers create own bookings" on public.bookings;
 
+create or replace function public.can_provider_view_booking(p_booking_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.bookings b
+    join public.profiles p on p.id = auth.uid() and p.role = 'provider'
+    join public.provider_locations pl on pl.provider_id = p.id
+    join public.provider_services ps on ps.provider_id = p.id and ps.is_active = true
+      and lower(trim(ps.service_name)) = lower(trim(b.service_category))
+    where b.id = p_booking_id and b.status = 'requested' and b.provider_id is null
+      and b.customer_latitude is not null and b.customer_longitude is not null
+      and 3958.7613 * 2 * asin(sqrt(
+        power(sin(radians(pl.latitude - b.customer_latitude) / 2), 2)
+        + cos(radians(b.customer_latitude)) * cos(radians(pl.latitude))
+        * power(sin(radians(pl.longitude - b.customer_longitude) / 2), 2)
+      )) <= b.match_radius_miles
+      and not exists (select 1 from public.booking_declines d where d.booking_id=b.id and d.provider_id=auth.uid())
+  );
+$$;
+revoke all on function public.can_provider_view_booking(uuid) from public;
+grant execute on function public.can_provider_view_booking(uuid) to authenticated;
+
 create policy "booking participants and nearby providers read" on public.bookings
 for select to authenticated using (
-  customer_id = auth.uid()
-  or provider_id = auth.uid()
-  or (
-    status = 'requested' and provider_id is null
-    and customer_latitude is not null and customer_longitude is not null
-    and exists (
-      select 1 from public.profiles p
-      join public.provider_services ps on ps.provider_id = p.id
-      join public.provider_locations pl on pl.provider_id = p.id
-      where p.id = auth.uid() and p.role = 'provider'
-        and ps.is_active = true
-        and lower(trim(ps.service_name)) = lower(trim(service_category))
-        and 3958.7613 * 2 * asin(sqrt(
-          power(sin(radians(pl.latitude - bookings.customer_latitude) / 2), 2)
-          + cos(radians(bookings.customer_latitude)) * cos(radians(pl.latitude))
-          * power(sin(radians(pl.longitude - bookings.customer_longitude) / 2), 2)
-        )) <= bookings.match_radius_miles
-        and not exists (
-          select 1 from public.booking_declines d
-          where d.booking_id = bookings.id and d.provider_id = auth.uid()
-        )
-    )
-  )
+  customer_id = auth.uid() or provider_id = auth.uid()
+  or public.can_provider_view_booking(id)
 );
 
 drop policy if exists "booking private details participants" on public.booking_private_details;
