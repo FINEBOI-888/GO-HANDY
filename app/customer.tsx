@@ -66,7 +66,7 @@ export default function CustomerBookingScreen() {
       <Pressable onPress={submit} disabled={busy} style={[s.button, busy && { opacity: 0.65 }]}>
         {busy ? <ActivityIndicator color="#fff" /> : <><Feather name="search" size={16} color="#fff"/><Text style={s.buttonText}>Find available professionals</Text></>}
       </Pressable>
-      <View style={s.notice}><Feather name="shield-check" size={17} color={GREEN}/><Text style={s.noticeText}>The first twenty-minute assessment is free. Repair work starts only after you review and approve the artisan’s quotation.</Text></View>
+      <View style={s.notice}><Feather name="shield" size={17} color={GREEN}/><Text style={s.noticeText}>The first twenty-minute assessment is free. Repair work starts only after you review and approve the artisan’s quotation.</Text></View>
     </ScrollView>
     <View style={s.tabs}>
       <Link href="/home" style={s.tab}>⌂  Home</Link>
