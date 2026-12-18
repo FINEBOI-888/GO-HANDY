@@ -28,7 +28,10 @@ jobs:
         run: npm install
       - name: Check Expo dependency compatibility
         run: npx expo install --check
-      - name: Export Expo web app
+      - name: Export Expo web app with production-like public Supabase config
         run: npm run build:web
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://fngbiqeqrtkkojdwvarm.supabase.co
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_bcXXHbV9aJOFEVXySwJcSg_TXThqwH2
       - name: Verify static entry point
         run: test -f dist/index.html
