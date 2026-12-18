@@ -14,7 +14,10 @@ export default function ExploreScreen(){
   const {data,error:e}=await supabase.from('provider_services').select('id,provider_id,service_name,description,base_price_ngn').eq('is_active',true).order('created_at',{ascending:false});
   if(e){if(alive){setError(e.message);setLoading(false);}return;}
   const rows=(data||[]) as Service[],ids=[...new Set(rows.map(x=>x.provider_id))];
-  const {data:profiles}=ids.length?await supabase.from('profiles').select('id,full_name,city,state').in('id',ids):{data:[] as any[]};
+  const {data:profiles,error:profilesError}=ids.length
+    ? await supabase.rpc('get_public_provider_profiles',{p_provider_ids:ids})
+    : {data:[],error:null};
+  if(profilesError){if(alive){setError(profilesError.message);setLoading(false);}return;}
   const map=new Map((profiles||[]).map((p:any)=>[p.id,p]));
   if(alive){setServices(rows.map(x=>({...x,profile:map.get(x.provider_id)})));setLoading(false);}
  }void load();return()=>{alive=false;};},[]);
