@@ -4,9 +4,11 @@ on:
   pull_request:
     branches:
       - feature/artisan-booking-flow
+      - feature/account-profiles-and-onboarding
   push:
     branches:
       - feature/artisan-booking-flow
+      - feature/account-profiles-and-onboarding
   workflow_dispatch:
 
 jobs:

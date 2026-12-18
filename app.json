@@ -8,10 +8,17 @@
     "userInterfaceStyle": "light",
     "plugins": [
       "expo-router",
+      "expo-font",
       [
         "expo-location",
         {
           "locationWhenInUsePermission": "Go Handy uses your location to find nearby artisans and show your assigned artisan during an active booking."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Go Handy uses your photos so you can add a profile picture or professional portfolio image."
         }
       ]
     ],

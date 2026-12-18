@@ -35,6 +35,13 @@ begin
   end if;
 
   if p_online and not exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'provider' and provider_status = 'approved'
+  ) then
+    raise exception 'Your artisan application must be approved before going online';
+  end if;
+
+  if p_online and not exists (
     select 1 from public.provider_services
     where provider_id = auth.uid() and is_active = true
   ) then
@@ -58,7 +65,7 @@ create or replace function public.can_provider_view_booking(p_booking_id uuid)
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from public.bookings b
-    join public.profiles p on p.id = auth.uid() and p.role = 'provider' and p.is_online = true
+    join public.profiles p on p.id = auth.uid() and p.role = 'provider' and p.provider_status = 'approved' and p.is_online = true
     join public.provider_locations pl on pl.provider_id = p.id
     join public.provider_services ps on ps.provider_id = p.id and ps.is_active = true
       and lower(trim(ps.service_name)) = lower(trim(b.service_category))
@@ -81,7 +88,7 @@ begin
   update public.bookings b set provider_id = auth.uid(), status = 'accepted', accepted_at = now()
   where b.id = p_booking_id and b.status = 'requested' and b.provider_id is null
     and exists (select 1 from public.profiles p where p.id = auth.uid()
-      and p.role = 'provider' and p.is_online = true
+      and p.role = 'provider' and p.provider_status = 'approved' and p.is_online = true
       and exists (select 1 from public.provider_locations pl where pl.provider_id=p.id
         and b.customer_latitude is not null and b.customer_longitude is not null
         and 3958.7613 * 2 * asin(sqrt(
@@ -178,3 +185,40 @@ end;
 $$;
 revoke all on function public.submit_booking_rating(uuid,smallint,text) from public;
 grant execute on function public.submit_booking_rating(uuid,smallint,text) to authenticated;
+
+
+-- Declines are limited to approved, online artisans who match the service and radius.
+create or replace function public.decline_booking(p_booking_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'provider'
+      and provider_status = 'approved' and is_online = true
+  ) then
+    raise exception 'Only an approved, online artisan can decline a request';
+  end if;
+
+  if not exists (
+    select 1 from public.bookings b
+    join public.provider_locations pl on pl.provider_id = auth.uid()
+    join public.provider_services ps on ps.provider_id = auth.uid()
+      and ps.is_active = true
+      and lower(trim(ps.service_name)) = lower(trim(b.service_category))
+    where b.id = p_booking_id and b.status = 'requested' and b.provider_id is null
+      and b.customer_latitude is not null and b.customer_longitude is not null
+      and 3958.7613 * 2 * asin(sqrt(
+        power(sin(radians(pl.latitude - b.customer_latitude) / 2), 2)
+        + cos(radians(b.customer_latitude)) * cos(radians(pl.latitude))
+        * power(sin(radians(pl.longitude - b.customer_longitude) / 2), 2)
+      )) <= b.match_radius_miles
+  ) then
+    raise exception 'This request is no longer available or is outside your eligible service area';
+  end if;
+
+  insert into public.booking_declines (booking_id, provider_id)
+  values (p_booking_id, auth.uid()) on conflict do nothing;
+end;
+$$;
+revoke all on function public.decline_booking(uuid) from public;
+grant execute on function public.decline_booking(uuid) to authenticated;

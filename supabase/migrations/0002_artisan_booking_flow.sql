@@ -1,6 +1,75 @@
 -- Go Handy artisan booking workflow for Expo SDK 54 / Supabase.
 -- Apply to a staging Supabase project first, then production after verification.
 
+-- Provider status is controlled exclusively by the application review workflow.
+alter table public.profiles
+  add column if not exists provider_status text not null default 'not_applied';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.profiles'::regclass
+      and conname = 'profiles_provider_status_check'
+  ) then
+    alter table public.profiles
+      add constraint profiles_provider_status_check
+      check (provider_status in ('not_applied','pending_review','approved','rejected','suspended'));
+  end if;
+end $$;
+
+create or replace function public.guard_profile_privileges()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if current_user not in ('postgres','service_role') and auth.uid() is not null then
+    if tg_op = 'INSERT' then
+      new.role := 'customer';
+      new.provider_status := 'not_applied';
+    elsif tg_op = 'UPDATE' and auth.uid() = old.id then
+      if new.role is distinct from old.role
+         or new.provider_status is distinct from old.provider_status then
+        raise exception 'Account roles and provider verification status are managed by Go Handy';
+      end if;
+      new.id := old.id;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_profile_privileges on public.profiles;
+create trigger guard_profile_privileges
+before insert or update on public.profiles
+for each row execute function public.guard_profile_privileges();
+
+-- Only approved providers may publish or manage marketplace services.
+drop policy if exists "active services are public" on public.provider_services;
+drop policy if exists "providers manage own services" on public.provider_services;
+drop policy if exists "active verified provider services are public" on public.provider_services;
+drop policy if exists "approved providers manage own services" on public.provider_services;
+create policy "active verified provider services are public"
+on public.provider_services for select to authenticated using (
+  (is_active = true and exists (
+    select 1 from public.profiles p
+    where p.id = provider_services.provider_id
+      and p.role = 'provider' and p.provider_status = 'approved'
+  )) or provider_id = auth.uid()
+);
+create policy "approved providers manage own services"
+on public.provider_services for all to authenticated
+using (
+  provider_id = auth.uid() and exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.role = 'provider' and p.provider_status = 'approved'
+  )
+)
+with check (
+  provider_id = auth.uid() and exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.role = 'provider' and p.provider_status = 'approved'
+  )
+);
+
 alter table public.bookings alter column provider_id drop not null;
 alter table public.bookings add column if not exists service_category text;
 alter table public.bookings add column if not exists issue_description text;
@@ -61,7 +130,7 @@ create or replace function public.can_provider_view_booking(p_booking_id uuid)
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from public.bookings b
-    join public.profiles p on p.id = auth.uid() and p.role = 'provider'
+    join public.profiles p on p.id = auth.uid() and p.role = 'provider' and p.provider_status = 'approved'
     join public.provider_locations pl on pl.provider_id = p.id
     join public.provider_services ps on ps.provider_id = p.id and ps.is_active = true
       and lower(trim(ps.service_name)) = lower(trim(b.service_category))
@@ -90,7 +159,7 @@ for select to authenticated using (
   exists (
     select 1 from public.bookings b
     where b.id = booking_id
-      and (b.customer_id = auth.uid() or b.provider_id = auth.uid())
+      and (b.customer_id = auth.uid() or (b.provider_id = auth.uid() and b.accepted_at is not null))
   )
 );
 
@@ -129,7 +198,7 @@ create or replace function public.update_provider_profile_location(
 ) returns void language plpgsql security definer set search_path = public as $$
 begin
   if p_latitude not between -90 and 90 or p_longitude not between -180 and 180 then raise exception 'Invalid coordinates'; end if;
-  if not exists (select 1 from public.profiles where id = auth.uid() and role = 'provider') then raise exception 'Only an artisan profile can publish a service location'; end if;
+  if not exists (select 1 from public.profiles where id = auth.uid() and role = 'provider' and provider_status = 'approved') then raise exception 'Only an approved artisan profile can publish a service location'; end if;
   insert into public.provider_locations(provider_id,latitude,longitude,updated_at)
   values(auth.uid(),p_latitude,p_longitude,now())
   on conflict(provider_id) do update set latitude=excluded.latitude,longitude=excluded.longitude,updated_at=now();
@@ -142,7 +211,7 @@ create or replace function public.accept_booking(p_booking_id uuid) returns void
 begin
   update public.bookings b set provider_id = auth.uid(), status = 'accepted', accepted_at = now()
   where b.id = p_booking_id and b.status = 'requested' and b.provider_id is null
-    and exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'provider'
+    and exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'provider' and p.provider_status = 'approved'
       and exists (select 1 from public.provider_locations pl where pl.provider_id=p.id
         and b.customer_latitude is not null and b.customer_longitude is not null
         and 3958.7613 * 2 * asin(sqrt(
@@ -161,14 +230,31 @@ grant execute on function public.accept_booking(uuid) to authenticated;
 
 create or replace function public.decline_booking(p_booking_id uuid) returns void language plpgsql security definer set search_path = public as $$
 begin
-  if not exists (select 1 from public.profiles where id = auth.uid() and role = 'provider') then
-    raise exception 'Only artisans can decline a request';
+  if auth.uid() is null or not exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'provider' and provider_status = 'approved'
+  ) then
+    raise exception 'Only an approved artisan can decline a request';
   end if;
-  if not exists (select 1 from public.bookings b join public.provider_services ps
-    on ps.provider_id = auth.uid() and ps.is_active = true
-    and lower(trim(ps.service_name)) = lower(trim(b.service_category))
-    where b.id = p_booking_id and b.status = 'requested' and b.provider_id is null) then
-    raise exception 'This request is no longer available to you';
+  if not exists (
+    select 1
+    from public.bookings b
+    join public.provider_locations pl on pl.provider_id = auth.uid()
+    join public.provider_services ps on ps.provider_id = auth.uid()
+      and ps.is_active = true
+      and lower(trim(ps.service_name)) = lower(trim(b.service_category))
+    where b.id = p_booking_id
+      and b.status = 'requested'
+      and b.provider_id is null
+      and b.customer_latitude is not null
+      and b.customer_longitude is not null
+      and 3958.7613 * 2 * asin(sqrt(
+        power(sin(radians(pl.latitude - b.customer_latitude) / 2), 2)
+        + cos(radians(b.customer_latitude)) * cos(radians(pl.latitude))
+        * power(sin(radians(pl.longitude - b.customer_longitude) / 2), 2)
+      )) <= b.match_radius_miles
+  ) then
+    raise exception 'This request is no longer available or is outside your eligible service area';
   end if;
   insert into public.booking_declines (booking_id, provider_id)
   values (p_booking_id, auth.uid()) on conflict do nothing;
