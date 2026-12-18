@@ -69,6 +69,13 @@ export default function CustomerScreen() {
     } finally { setBusy(false); }
   }
 
+  async function startAssessment(id: string) {
+    if (!supabase) return;
+    const { error } = await supabase.rpc('start_booking_assessment', { p_booking_id: id });
+    if (error) Alert.alert('Assessment not started', error.message);
+    else { Alert.alert('Assessment started', 'Your free twenty-minute assessment has begun.'); await loadBookings(); }
+  }
+
   async function approveQuote(id: string) {
     if (!supabase) return;
     const { error } = await supabase.rpc('approve_booking_quote', { p_booking_id: id });
@@ -97,7 +104,7 @@ export default function CustomerScreen() {
       <Text style={s.issue}>{b.issue_description}</Text>
       {b.diagnosis ? <Text style={s.detail}>Diagnosis: {b.diagnosis}</Text> : null}
       {b.quote_amount_ngn != null ? <><Text style={s.quote}>Quote: ₦{Number(b.quote_amount_ngn).toLocaleString('en-NG')}</Text><Text style={s.detail}>{b.quote_notes}</Text><Pressable style={s.approve} onPress={() => approveQuote(b.id)}><Text style={s.buttonText}>Approve quote and start work</Text></Pressable></> : null}
-      {b.assessment_ends_at ? <Text style={s.detail}>Assessment ends: {new Date(b.assessment_ends_at).toLocaleTimeString()}</Text> : null}
+      {b.status === 'accepted' && b.arrived_at && !b.assessment_ends_at ? <Pressable style={s.approve} onPress={() => startAssessment(b.id)}><Text style={s.buttonText}>Confirm and start free 20-minute assessment</Text></Pressable> : null}{b.assessment_ends_at ? <Text style={s.detail}>Assessment ends: {new Date(b.assessment_ends_at).toLocaleTimeString()}</Text> : null}
     </View>)}
   </ScrollView>;
 }
