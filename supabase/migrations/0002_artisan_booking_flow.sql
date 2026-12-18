@@ -1,6 +1,75 @@
 -- Go Handy artisan booking workflow for Expo SDK 54 / Supabase.
 -- Apply to a staging Supabase project first, then production after verification.
 
+-- Provider status is controlled exclusively by the application review workflow.
+alter table public.profiles
+  add column if not exists provider_status text not null default 'not_applied';
+
+do $
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.profiles'::regclass
+      and conname = 'profiles_provider_status_check'
+  ) then
+    alter table public.profiles
+      add constraint profiles_provider_status_check
+      check (provider_status in ('not_applied','pending_review','approved','rejected','suspended'));
+  end if;
+end $;
+
+create or replace function public.guard_profile_privileges()
+returns trigger language plpgsql set search_path = public as $
+begin
+  if current_user not in ('postgres','service_role') and auth.uid() is not null then
+    if tg_op = 'INSERT' then
+      new.role := 'customer';
+      new.provider_status := 'not_applied';
+    elsif tg_op = 'UPDATE' and auth.uid() = old.id then
+      if new.role is distinct from old.role
+         or new.provider_status is distinct from old.provider_status then
+        raise exception 'Account roles and provider verification status are managed by Go Handy';
+      end if;
+      new.id := old.id;
+    end if;
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists guard_profile_privileges on public.profiles;
+create trigger guard_profile_privileges
+before insert or update on public.profiles
+for each row execute function public.guard_profile_privileges();
+
+-- Only approved providers may publish or manage marketplace services.
+drop policy if exists "active services are public" on public.provider_services;
+drop policy if exists "providers manage own services" on public.provider_services;
+drop policy if exists "active verified provider services are public" on public.provider_services;
+drop policy if exists "approved providers manage own services" on public.provider_services;
+create policy "active verified provider services are public"
+on public.provider_services for select to authenticated using (
+  (is_active = true and exists (
+    select 1 from public.profiles p
+    where p.id = provider_services.provider_id
+      and p.role = 'provider' and p.provider_status = 'approved'
+  )) or provider_id = auth.uid()
+);
+create policy "approved providers manage own services"
+on public.provider_services for all to authenticated
+using (
+  provider_id = auth.uid() and exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.role = 'provider' and p.provider_status = 'approved'
+  )
+)
+with check (
+  provider_id = auth.uid() and exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.role = 'provider' and p.provider_status = 'approved'
+  )
+);
+
 alter table public.bookings alter column provider_id drop not null;
 alter table public.bookings add column if not exists service_category text;
 alter table public.bookings add column if not exists issue_description text;
