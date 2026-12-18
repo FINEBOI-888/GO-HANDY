@@ -26,7 +26,9 @@ set business_name = coalesce(p.business_name, a.business_name),
 from public.provider_applications a
 where a.user_id = p.id and p.role = 'provider';
 
-create or replace function public.get_public_provider_profiles(p_provider_ids uuid[])
+drop function if exists public.get_public_provider_profiles(uuid[]);
+
+create function public.get_public_provider_profiles(p_provider_ids uuid[])
 returns table (
   id uuid,
   full_name text,
