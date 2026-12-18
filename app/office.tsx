@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { ScrollView, StatusBar, StyleSheet, Text, Pressable, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StatusBar, StyleSheet, Text, Pressable, View } from 'react-native';
+import { supabase } from '../src/lib/supabase';
 
 const GREEN = '#075B3B';
 const DARK = '#15372B';
@@ -18,34 +19,58 @@ const agents = [
   { name: 'Jason Reed', role: 'Marketplace Intelligence', initials: 'LR', color: '#E8EAFB', focus: 'Authorised marketplace reporting' },
   { name: 'Charlotte Hayes', role: 'Quality Assurance', initials: 'CH', color: '#E5F2F2', focus: 'Response quality and policy checks' },
 ];
+type AgentReport = { id: string; agent_name: string; display_name: string; title: string; status: 'completed'|'blocked'|'needs_human_approval'; summary: string; actions_taken: string[]; limitations: string[]; next_step: string; reported_at: string; };
+const API_URL = process.env.EXPO_PUBLIC_GO_HANDY_API_URL;
 export default function OfficeScreen() {
   const [filter, setFilter] = useState('All');
   const [selected, setSelected] = useState('Alex Morgan');
+  const [reports, setReports] = useState<AgentReport[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [accessState, setAccessState] = useState<'checking'|'admin'|'denied'|'setup'|'error'>('checking');
+  const [notice, setNotice] = useState('Checking administrator access…');
+  const loadReports = useCallback(async () => {
+    if (!supabase || !API_URL) { setAccessState('setup'); setNotice(!supabase ? 'Supabase is not configured in this app build.' : 'Set EXPO_PUBLIC_GO_HANDY_API_URL to your deployed Go Handy API URL.'); setLoading(false); setRefreshing(false); return; }
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) { setAccessState('denied'); setNotice('Sign in with your Go Handy administrator account.'); return; }
+      const { data: profile, error: profileError } = await supabase.from('profiles').select('role').eq('id', session.user.id).maybeSingle();
+      if (profileError || profile?.role !== 'admin') { setAccessState('denied'); setNotice('This area is restricted to Go Handy administrators.'); return; }
+      setAccessState('admin');
+      const response = await fetch(API_URL.replace(/\/$/, '') + '/admin/agent-reports?limit=100', { headers: { Authorization: 'Bearer ' + session.access_token } });
+      if (!response.ok) throw new Error(response.status === 401 ? 'Session expired. Sign in again.' : response.status === 403 ? 'Administrator access required.' : 'Could not load agent reports.');
+      const payload = await response.json(); setReports(Array.isArray(payload.reports) ? payload.reports : []); setNotice('Live report history connected.');
+    } catch (error) { setAccessState('error'); setNotice(error instanceof Error ? error.message : 'Unable to connect to the Go Handy API.'); }
+    finally { setLoading(false); setRefreshing(false); }
+  }, []);
+  useEffect(() => { void loadReports(); }, [loadReports]);
+  const onRefresh = useCallback(() => { setRefreshing(true); void loadReports(); }, [loadReports]);
   const visible = useMemo(() => filter === 'All' ? agents : agents.filter(a => a.role.toLowerCase().includes(filter.toLowerCase())), [filter]);
   const active = agents.find(a => a.name === selected) || agents[0];
   return <View style={s.page}>
     <StatusBar barStyle='light-content' backgroundColor={DARK} />
     <ScrollView contentContainerStyle={s.content}>
       <View style={s.header}>
-        <View style={s.headerTop}><Link href='/home' style={s.back}><Feather name='arrow-left' size={15} color='#DDECE3' />  Go Handy</Link><Text style={s.liveTag}>INTERNAL PREVIEW</Text></View>
+        <View style={s.headerTop}><Link href='/home' style={s.back}><Feather name='arrow-left' size={15} color='#DDECE3' />  Go Handy</Link><Text style={s.liveTag}>{accessState === 'admin' ? 'ADMIN OFFICE' : 'SECURE OFFICE'}</Text></View>
         <Text style={s.eyebrow}>GO HANDY · OPERATIONS</Text>
         <Text style={s.title}>AI Office</Text>
         <Text style={s.subtitle}>Your specialist team, one command centre.</Text>
         <View style={s.lead}><View style={s.leadAvatar}><Feather name='compass' size={22} color='#fff' /></View><View style={{flex:1}}><Text style={s.leadName}>Alex Morgan</Text><Text style={s.leadRole}>Chief AI Orchestrator · Team lead</Text></View><View style={s.leadPill}><Text style={s.leadPillText}>LEAD</Text></View></View>
       </View>
-      <View style={s.notice}><Feather name='info' size={17} color='#8A5A12' /><Text style={s.noticeText}>Preview mode: agent roles and names are configured. Live task history, workload metrics and admin permissions are not connected yet.</Text></View>
+      <View style={s.notice}><Feather name='info' size={17} color='#8A5A12' /><Text style={s.noticeText}>{notice}</Text></View>
       <View style={s.stats}>
         <View style={s.stat}><Text style={s.statValue}>10</Text><Text style={s.statLabel}>TEAM ROLES</Text></View>
-        <View style={s.stat}><Text style={s.statValue}>0</Text><Text style={s.statLabel}>LIVE TOOLS VERIFIED</Text></View>
-        <View style={s.stat}><Text style={s.statValue}>—</Text><Text style={s.statLabel}>SAVED REPORTS</Text></View>
+        <View style={s.stat}><Text style={s.statValue}>{accessState === 'admin' ? 'API' : '—'}</Text><Text style={s.statLabel}>API ACCESS</Text></View>
+        <View style={s.stat}><Text style={s.statValue}>{reports.length}</Text><Text style={s.statLabel}>SAVED REPORTS</Text></View>
       </View>
       <View style={s.sectionHead}><View><Text style={s.sectionTitle}>Your team</Text><Text style={s.sectionSub}>Choose a colleague to view their remit.</Text></View><Text style={s.count}>10 PEOPLE</Text></View>
       <View style={s.filters}>{['All','Support','Booking','Artisan','Safety'].map(f => <Pressable key={f} onPress={() => setFilter(f)} style={[s.filter, filter === f && s.filterOn]}><Text style={[s.filterText, filter === f && s.filterTextOn]}>{f}</Text></Pressable>)}</View>
       <View style={s.teamGrid}>{visible.map(a => <Pressable key={a.name} onPress={() => setSelected(a.name)} style={[s.person, selected === a.name && s.personSelected]}><View style={[s.avatar,{backgroundColor:a.color}]}><Text style={s.initials}>{a.initials}</Text></View><View style={{flex:1}}><Text style={s.personName}>{a.name}</Text><Text style={s.personRole}>{a.role}</Text><Text style={s.personFocus}>{a.focus}</Text></View><Feather name='chevron-right' size={17} color='#91A097' /></Pressable>)}</View>
       <View style={s.sectionHead}><View><Text style={s.sectionTitle}>Colleague profile</Text><Text style={s.sectionSub}>Role and reporting responsibilities</Text></View></View>
       <View style={s.profile}><View style={[s.avatar,s.profileAvatar,{backgroundColor:active.color}]}><Text style={s.profileInitials}>{active.initials}</Text></View><View style={{flex:1}}><Text style={s.profileName}>{active.name}</Text><Text style={s.profileRole}>{active.role}</Text></View><View style={s.status}><View style={s.statusDot}/><Text style={s.statusText}>ROLE DEFINED</Text></View><Text style={s.profileFocus}>{active.focus}. Reports through Alex Morgan. Execution permissions and connected tools are pending integration.</Text></View>
-      <View style={s.sectionHead}><View><Text style={s.sectionTitle}>Activity & reports</Text><Text style={s.sectionSub}>A truthful view of what the team has done.</Text></View></View>
-      <View style={s.empty}><View style={s.emptyIcon}><Feather name='clipboard' size={22} color={GREEN}/></View><Text style={s.emptyTitle}>No saved task reports yet</Text><Text style={s.emptyCopy}>The API can return a report with an agent response, but persistent report storage and a live activity feed have not been connected. When they are, this space will show task, owner, outcome, actions, blockers and approval status.</Text></View>
+            <View style={s.sectionHead}><View><Text style={s.sectionTitle}>Activity & reports</Text><Text style={s.sectionSub}>Saved agent work, newest first.</Text></View><Pressable onPress={onRefresh} style={s.refresh}><Feather name='refresh-cw' size={13} color={GREEN}/><Text style={s.refreshText}>Refresh</Text></Pressable></View>
+      {loading ? <View style={s.empty}><ActivityIndicator color={GREEN}/><Text style={s.emptyCopy}>Loading secure office data…</Text></View> : accessState === 'denied' || accessState === 'setup' || accessState === 'error' ? <View style={s.empty}><View style={s.emptyIcon}><Feather name='lock' size={22} color={GREEN}/></View><Text style={s.emptyTitle}>Office connection unavailable</Text><Text style={s.emptyCopy}>{notice}</Text></View> : reports.length === 0 ? <View style={s.empty}><View style={s.emptyIcon}><Feather name='clipboard' size={22} color={GREEN}/></View><Text style={s.emptyTitle}>No saved task reports yet</Text><Text style={s.emptyCopy}>Reports will appear after an authenticated request is handled by an agent.</Text></View> : reports.map(report => <View key={report.id} style={s.report}><View style={s.reportTop}><View style={{flex:1}}><Text style={s.reportAgent}>{report.display_name}</Text><Text style={s.reportTitle}>{report.title}</Text></View><Text style={[s.reportStatus, report.status === 'completed' ? s.statusComplete : report.status === 'blocked' ? s.statusBlocked : s.statusApproval]}>{report.status.replace(/_/g,' ').toUpperCase()}</Text></View><Text style={s.reportSummary}>{report.summary}</Text><Text style={s.reportDate}>{new Date(report.reported_at).toLocaleString()}</Text><Text style={s.reportNext}>NEXT: {report.next_step}</Text></View>)}
+      {refreshing ? <Text style={s.refreshing}>Updating reports…</Text> : null}
       <View style={s.footer}><Feather name='shield' size={14} color={GREEN}/><Text style={s.footerText}>Internal operations preview · No customer or payment data is displayed</Text></View>
     </ScrollView>
   </View>;
@@ -64,4 +89,6 @@ const s = StyleSheet.create({
   profile:{marginHorizontal:18,backgroundColor:'#fff',borderRadius:18,padding:16,borderWidth:1,borderColor:'#E5ECE7',flexDirection:'row',alignItems:'center',gap:11,flexWrap:'wrap'},profileAvatar:{width:48,height:48},profileInitials:{fontSize:14,fontWeight:'900',color:DARK},profileName:{fontSize:14,fontWeight:'900',color:DARK},profileRole:{fontSize:10,color:GREEN,marginTop:3},status:{flexDirection:'row',alignItems:'center',gap:5,backgroundColor:'#EAF3ED',paddingHorizontal:8,paddingVertical:6,borderRadius:15},statusDot:{width:6,height:6,borderRadius:3,backgroundColor:'#4B9566'},statusText:{fontSize:8,fontWeight:'900',color:GREEN},profileFocus:{width:'100%',fontSize:11,lineHeight:17,color:'#64746B',marginTop:3},
   empty:{marginHorizontal:18,backgroundColor:'#fff',borderRadius:18,borderWidth:1,borderColor:'#E5ECE7',padding:20,alignItems:'center'},emptyIcon:{width:46,height:46,borderRadius:15,backgroundColor:'#EAF3ED',alignItems:'center',justifyContent:'center'},emptyTitle:{fontSize:14,fontWeight:'900',color:DARK,marginTop:11},emptyCopy:{fontSize:11,lineHeight:17,color:MUTED,textAlign:'center',marginTop:7},
   footer:{marginHorizontal:18,marginTop:20,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7},footerText:{fontSize:9,color:MUTED},
+  refresh:{flexDirection:'row',alignItems:'center',gap:6,padding:8,backgroundColor:'#EAF3ED',borderRadius:12},refreshText:{fontSize:10,fontWeight:'800',color:GREEN},refreshing:{textAlign:'center',fontSize:10,color:MUTED,marginTop:8},
+  report:{marginHorizontal:18,marginBottom:9,padding:14,backgroundColor:'#fff',borderRadius:15,borderWidth:1,borderColor:'#E5ECE7'},reportTop:{flexDirection:'row',alignItems:'flex-start',gap:8},reportAgent:{fontSize:12,fontWeight:'900',color:DARK},reportTitle:{fontSize:10,color:GREEN,marginTop:3},reportStatus:{fontSize:8,fontWeight:'900',paddingHorizontal:8,paddingVertical:5,borderRadius:10,overflow:'hidden'},statusComplete:{backgroundColor:'#E5F4E9',color:'#23623A'},statusBlocked:{backgroundColor:'#FDE9E7',color:'#A53D32'},statusApproval:{backgroundColor:'#FFF2D8',color:'#875B0B'},reportSummary:{fontSize:11,lineHeight:17,color:'#53635A',marginTop:10},reportDate:{fontSize:9,color:MUTED,marginTop:8},reportNext:{fontSize:9,lineHeight:15,fontWeight:'800',color:GREEN,marginTop:7},
 });
