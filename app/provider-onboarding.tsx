@@ -66,13 +66,13 @@ export default function ProviderOnboardingScreen(){
     const areasList=areas.split(',').map(x=>x.trim()).filter(Boolean);
     if(!areasList.length){setError('Add at least one service area.');return;}
     setSaving(true);
-    const payload={user_id:userId,legal_name:legalName.trim(),phone:phone.trim(),provider_type:providerType,business_name:providerType==='business'?businessName.trim():null,trade_category:trade,experience_years:Math.max(0,Math.min(60,Number(experience)||0)),state,city:city.trim(),service_areas:areasList,bio:bio.trim(),status:'pending_review'};
+    const payload={user_id:userId,legal_name:legalName.trim(),phone:phone.trim(),provider_type:providerType,business_name:providerType==='business'?businessName.trim():null,trade_category:trade,experience_years:Math.max(0,Math.min(60,Number(experience)||0)),state,city:city.trim(),service_areas:areasList,bio:bio.trim(),status:'draft'};
     const result=application
       ? await supabase.from('provider_applications').update({...payload,updated_at:new Date().toISOString()}).eq('id',application.id).select('*').single()
       : await supabase.from('provider_applications').insert(payload).select('*').single();
     setSaving(false);
     if(result.error){setError(result.error.message);return;}
-    setApplication(result.data);setNotice('Application saved. Upload your supporting documents below, then submit for review.');
+    setApplication(result.data);setNotice('Application draft saved. Upload the required documents, then submit for review.');
   }
 
   async function uploadDocument(type:string){
@@ -108,12 +108,12 @@ export default function ProviderOnboardingScreen(){
     const required=['government_id','proof_of_address'];
     const have=required.every(t=>docs.some(d=>d.document_type===t));
     if(!have){setError('Upload your government ID and proof of address before requesting review.');return;}
-    const {error}=await supabase.from('provider_applications').update({status:'pending_review',updated_at:new Date().toISOString()}).eq('id',application.id);
+    const {error}=await supabase.rpc('submit_provider_application_for_review',{p_application_id:application.id});
     if(error)setError(error.message);
     else{setApplication((x:any)=>({...x,status:'pending_review'}));setNotice('Your application is now in the verification queue. Go Handy will review your documents before activating your provider account.');}
   }
 
-  const alreadyPending=application?.status==='pending_review';
+  const alreadyPending=['pending_review','approved','rejected','suspended'].includes(application?.status||'');
   const approved=application?.status==='approved';
   return <View style={s.page}>
     <View style={s.topbar}><Link href="/home" style={s.back}><Feather name="arrow-left" size={16} color={GREEN}/> Back</Link><Text style={s.topTitle}>PROVIDER CENTRE</Text><View style={{width:50}}/></View>
