@@ -63,7 +63,7 @@ app.get('/admin/agent-reports', async (req, res) => {
 const createTaskSchema = z.object({
   title: z.string().trim().min(3).max(160),
   description: z.string().trim().min(3).max(6000),
-  agent_name: z.enum(['orchestrator','product_manager','customer_assistant','provider_matching','booking','customer_support','provider_onboarding','trust_safety','admin_intelligence','quality_assurance']),
+  agent_name: z.enum(['orchestrator','product_manager','customer_assistant','provider_matching','booking','customer_support','provider_onboarding','trust_safety','admin_intelligence','quality_assurance','marketing_growth','sales_partnerships']),
   priority: z.enum(['low','normal','high','urgent']).default('normal'),
 });
 
@@ -117,7 +117,7 @@ app.post('/admin/agent-tasks/:id/run', async (req, res) => {
 });
 
 const requestSchema = z.object({
-  agent: z.enum(['customer_assistant','provider_matching','booking','customer_support','provider_onboarding','trust_safety','admin_intelligence','product_manager','quality_assurance','orchestrator']),
+  agent: z.enum(['customer_assistant','provider_matching','booking','customer_support','provider_onboarding','trust_safety','admin_intelligence','product_manager','quality_assurance','orchestrator','marketing_growth','sales_partnerships']),
   message: z.string().trim().min(1).max(6000),
 });
 app.post('/ai/message', async (req, res) => {
