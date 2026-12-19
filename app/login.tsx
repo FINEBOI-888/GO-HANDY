@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { supabase } from '../src/lib/supabase';
@@ -87,7 +87,7 @@ export default function LoginScreen() {
           }
 
           const destination = await getAccountHomeRoute(data.user.id);
-          router.replace(destination);
+          router.replace(destination as Href);
         }
       }
     } catch (e) {
