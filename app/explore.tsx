@@ -12,7 +12,7 @@ export default function ExploreScreen(){
  const categories=['All','Plumbing','Electrical','Cleaning','Carpentry','AC Repair','Painting','Moving'];
  useEffect(()=>{let alive=true;async function load(){
   if(!supabase){setError('Marketplace connection is not configured.');setLoading(false);return;}
-  const {data,error:e}=await supabase.from('provider_services').select('id,provider_id,service_name,description,base_price_ngn').eq('is_active',true).order('created_at',{ascending:false});
+  const {data,error:e}=await supabase.from('provider_services').select('id,provider_id,service_name,description,base_price_ngn,is_active,created_at').eq('is_active',true).order('created_at',{ascending:false});
   if(e){if(alive){setError(e.message);setLoading(false);}return;}
   const rows=(data||[]) as Service[],ids=[...new Set(rows.map(x=>x.provider_id))];
   const {data:profiles,error:profilesError}=ids.length
