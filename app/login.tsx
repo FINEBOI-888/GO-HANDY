@@ -86,6 +86,12 @@ export default function LoginScreen() {
         });
         if (signUpError) throw signUpError;
 
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setMode('login');
+          setError('An account with this email already exists. Sign in with your password, or use Forgot password after email delivery is available. Creating the same account again will not reset its password.');
+          return;
+        }
+
         if (data.session && data.user) {
           // Database policy keeps new accounts as customers until provider review is approved.
           const { error: profileError } = await supabase.from('profiles').upsert({
