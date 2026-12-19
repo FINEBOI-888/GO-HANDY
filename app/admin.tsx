@@ -5,7 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 const GREEN = '#075B3B';
 const DARK = '#15372B';
 
-function AdminLink({ href, icon, title, detail }: { href: '/office' | '/admin-provider-review' | '/home'; icon: keyof typeof Feather.glyphMap; title: string; detail: string }) {
+function AdminLink({ href, icon, title, detail }: { href: '/office' | '/admin-provider-review' | '/home' | '/marketplace' | '/bookings'; icon: keyof typeof Feather.glyphMap; title: string; detail: string }) {
   return <Link href={href as Href} style={s.link}>
     <View style={s.icon}><Feather name={icon} size={20} color={GREEN}/></View>
     <View style={s.copy}><Text style={s.linkTitle}>{title}</Text><Text style={s.detail}>{detail}</Text></View>
@@ -26,6 +26,8 @@ export default function AdminDashboard() {
     <Text style={s.section}>Operations</Text>
     <AdminLink href="/office" icon="users" title="AI Staff Office" detail="Assign tasks, run agents, and review saved reports."/>
     <AdminLink href="/admin-provider-review" icon="user-check" title="Artisan application review" detail="Review verification documents and approve provider applications."/>
+    <AdminLink href="/marketplace" icon="shopping-bag" title="Marketplace" detail="Open the Go Handy shopping marketplace."/>
+    <AdminLink href="/bookings" icon="calendar" title="Booking workspace" detail="Review the customer booking experience."/>
     <AdminLink href="/home" icon="smartphone" title="Open customer app" detail="Return to the public Go Handy experience."/>
     <Text style={s.footer}>Payments, refunds, account enforcement, and booking changes remain subject to human authorization.</Text>
   </ScrollView>;
