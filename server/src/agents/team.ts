@@ -11,6 +11,8 @@ export const agentIdentities: Record<AgentName, { displayName: string; title: st
   trust_safety: { displayName: 'Grace Mitchell', title: 'Trust and Safety Specialist', reportingLine: 'Escalates to a human reviewer' },
   admin_intelligence: { displayName: 'Jason Reed', title: 'Marketplace Intelligence Analyst', reportingLine: 'Admin-only; reports to Alex Morgan' },
   quality_assurance: { displayName: 'Charlotte Hayes', title: 'Quality Assurance Reviewer', reportingLine: 'Reviews specialist outputs' },
+  marketing_growth: { displayName: 'Olivia Bennett', title: 'Marketing & Growth Director', reportingLine: 'Reports to Alex Morgan' },
+  sales_partnerships: { displayName: 'Daniel Okafor', title: 'Sales & Partnerships Specialist', reportingLine: 'Reports to Olivia Bennett and Alex Morgan' },
 };
 
 export function buildTaskReport(agent: AgentName, summary: string, approvalRequired: boolean) {
