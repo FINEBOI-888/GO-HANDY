@@ -12,7 +12,7 @@ const team = [
   ['Sophie Carter','Customer Experience','customer_assistant'],['Ethan Brooks','Artisan Matching','provider_matching'],
   ['Jacob Turner','Booking Coordinator','booking'],['Emma Clarke','Customer Support','customer_support'],
   ['Amelia Foster','Artisan Onboarding','provider_onboarding'],['Grace Mitchell','Trust and Safety','trust_safety'],
-  ['Jason Reed','Marketplace Intelligence','admin_intelligence'],['Charlotte Hayes','Quality Assurance','quality_assurance'],
+  ['Jason Reed','Marketplace Intelligence','admin_intelligence'],['Charlotte Hayes','Quality Assurance','quality_assurance'],['Olivia Bennett','Marketing & Growth Director','marketing_growth'],['Daniel Okafor','Sales & Partnerships','sales_partnerships'],
 ] as const;
 type Task = { id:string; title:string; description:string; agent_name:string; priority:string; status:string; created_at:string; last_error?:string|null };
 type Report = { id:string; display_name:string; title:string; status:string; summary:string; next_step:string; reported_at:string };
