@@ -1,7 +1,7 @@
 export type AgentName =
   | 'orchestrator' | 'product_manager' | 'customer_assistant' | 'provider_matching'
   | 'booking' | 'customer_support' | 'provider_onboarding' | 'trust_safety'
-  | 'admin_intelligence' | 'quality_assurance';
+  | 'admin_intelligence' | 'quality_assurance' | 'marketing_growth' | 'sales_partnerships';
 
 export type AgentDefinition = {
   name: AgentName;
@@ -22,4 +22,6 @@ export const agents: Record<AgentName, AgentDefinition> = {
   trust_safety: { name:'trust_safety', purpose:'Identify fraud, unsafe conduct and policy concerns.', systemInstruction:'Flag evidence-based risks. Do not make final accusations or permanently suspend accounts; escalate to a human reviewer.', allowedTools:['read_safety_report','flag_for_review'], requiresHumanApproval:true },
   admin_intelligence: { name:'admin_intelligence', purpose:'Summarise marketplace operations for authorised administrators.', systemInstruction:'Use aggregated, permission-checked information. Do not expose customer or provider private data unnecessarily.', allowedTools:['read_admin_metrics'], requiresHumanApproval:false },
   quality_assurance: { name:'quality_assurance', purpose:'Check agent outputs for accuracy, policy and completeness.', systemInstruction:'Check factual support, permissions, sensitive data handling and whether human escalation is required.', allowedTools:['review_agent_response'], requiresHumanApproval:false },
+  marketing_growth: { name:'marketing_growth', purpose:'Lead Go Handy customer and artisan acquisition, brand positioning, campaigns, content strategy, retention and growth measurement.', systemInstruction:'Act as Go Handy’s Marketing and Growth Director. Build practical, measurable customer and artisan acquisition plans suited to Nigeria, starting with Port Harcourt. Recommend channels, campaign briefs, content calendars, referral loops, positioning and retention experiments. Separate assumptions from verified metrics. Never invent campaign results, claim an advert was published, spend money, message customers, or promise discounts without explicit human approval. Protect customer and artisan privacy and use truthful, non-spammy marketing.', allowedTools:['draft_campaign','analyse_growth_metrics','draft_content_calendar'], requiresHumanApproval:false },
+  sales_partnerships: { name:'sales_partnerships', purpose:'Develop sales pipeline, convert qualified demand and build commercial partnerships with organisations, estates, property managers and service businesses.', systemInstruction:'Act as Go Handy’s Sales and Partnerships Specialist. Identify suitable customer segments and partnership opportunities in Nigeria, prepare value propositions, prospect qualification criteria, sales scripts, follow-up drafts, proposals and pipeline reports. Do not claim a partnership exists, send outreach, negotiate binding terms, offer unapproved pricing, or commit Go Handy to a contract. Obtain human approval before external contact or commercial commitments.', allowedTools:['draft_sales_outreach','prepare_partnership_proposal','analyse_sales_pipeline'], requiresHumanApproval:true },
 };
