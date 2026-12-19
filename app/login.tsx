@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { router, type Href } from 'expo-router';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -11,6 +11,7 @@ type Role = 'customer' | 'provider';
 
 export default function LoginScreen() {
   const [mode, setMode] = useState<Mode>('login');
+  const [recovery, setRecovery] = useState(false);
   const [role, setRole] = useState<Role>('customer');
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
@@ -19,6 +20,19 @@ export default function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!supabase) return;
+    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecovery(true);
+        setMode('login');
+        setMessage('Choose a new password for your Go Handy administrator account.');
+        setError('');
+      }
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
 
   const submit = async () => {
     setMessage('');
@@ -42,7 +56,18 @@ export default function LoginScreen() {
 
     setBusy(true);
     try {
-      if (mode === 'register') {
+      if (recovery) {
+        const { error: updateError } = await supabase.auth.updateUser({ password });
+        if (updateError) throw updateError;
+        setRecovery(false);
+        setPassword('');
+        setMessage('Your password has been updated. Opening your Go Handy workspace...');
+        const { data: current } = await supabase.auth.getUser();
+        if (current.user) {
+          const destination = await getAccountHomeRoute(current.user.id);
+          router.replace(destination as Href);
+        }
+      } else if (mode === 'register') {
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: email.trim().toLowerCase(),
           password,
@@ -109,7 +134,10 @@ export default function LoginScreen() {
       return;
     }
     setBusy(true);
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase());
+    const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+      ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
+    });
     setBusy(false);
     if (resetError) setError(resetError.message);
     else setMessage('If an account exists for that email, a password-reset link has been sent.');
@@ -120,8 +148,8 @@ export default function LoginScreen() {
       <View style={s.brandRow}><View style={s.brandMark}><MaterialCommunityIcons name="home-variant" size={24} color="#fff"/></View><Text style={s.brand}>Go <Text style={{color:ORANGE}}>Handy</Text></Text></View>
       <View style={s.hero}><Text style={s.eyebrow}>YOUR EVERYDAY HELP, ALL IN ONE PLACE</Text><Text style={s.heroTitle}>Get things done. The handy way.</Text><Text style={s.heroCopy}>Discover trusted local services and shop for the things you need to fix, improve and care for your home.</Text><View style={s.heroIcons}><View style={s.heroIcon}><Feather name="tool" size={19} color="#fff"/></View><View style={s.heroIcon}><Feather name="shopping-bag" size={19} color="#fff"/></View><View style={s.heroIcon}><Feather name="shield" size={19} color="#fff"/></View></View></View>
       <View style={s.formCard}>
-        <Text style={s.title}>{mode === 'login' ? 'Welcome back' : 'Create your account'}</Text>
-        <Text style={s.subtitle}>{mode === 'login' ? 'Sign in to continue to Go Handy.' : 'Join Go Handy and make everyday tasks easier.'}</Text>
+        <Text style={s.title}>{recovery ? 'Set a new password' : mode === 'login' ? 'Welcome back' : 'Create your account'}</Text>
+        <Text style={s.subtitle}>{recovery ? 'Choose a new password to secure your account.' : mode === 'login' ? 'Sign in to continue to Go Handy.' : 'Join Go Handy and make everyday tasks easier.'}</Text>
         <View style={s.switcher}>
           <Pressable onPress={()=>{setMode('login');setError('');setMessage('');}} style={[s.switchTab,mode==='login'&&s.switchActive]}><Text style={[s.switchText,mode==='login'&&s.switchTextActive]}>Log in</Text></Pressable>
           <Pressable onPress={()=>{setMode('register');setError('');setMessage('');}} style={[s.switchTab,mode==='register'&&s.switchActive]}><Text style={[s.switchText,mode==='register'&&s.switchTextActive]}>Create account</Text></Pressable>
@@ -137,13 +165,13 @@ export default function LoginScreen() {
         </>}
         <Text style={s.label}>Email address</Text>
         <View style={s.field}><Feather name="mail" size={17} color="#8A9991"/><TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor="#9AA69F" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" style={s.input}/></View>
-        <Text style={s.label}>Password</Text>
+        <Text style={s.label}>{recovery ? 'New password' : 'Password'}</Text>
         <View style={s.field}><Feather name="lock" size={17} color="#8A9991"/><TextInput value={password} onChangeText={setPassword} placeholder="At least 8 characters" placeholderTextColor="#9AA69F" secureTextEntry={!showPassword} autoCapitalize="none" style={s.input}/><Pressable onPress={()=>setShowPassword(!showPassword)}><Feather name={showPassword?'eye-off':'eye'} size={17} color="#8A9991"/></Pressable></View>
-        {mode==='login' && <Pressable style={s.forgot} onPress={resetPassword}><Text style={s.forgotText}>Forgot password?</Text></Pressable>}
+        {mode==='login' && !recovery && <Pressable style={s.forgot} onPress={resetPassword}><Text style={s.forgotText}>Forgot password?</Text></Pressable>}
         {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
         {!!message && <Text accessibilityRole="alert" style={s.message}>{message}</Text>}
         <Pressable disabled={busy} style={[s.primary,busy&&{opacity:0.65}]} onPress={submit}>
-          {busy ? <ActivityIndicator color={DARK}/> : <><Text style={s.primaryText}>{mode==='login'?'Log in':'Create account'}</Text><Feather name="arrow-right" size={17} color={DARK}/></>}
+          {busy ? <ActivityIndicator color={DARK}/> : <><Text style={s.primaryText}>{recovery?'Update password':mode==='login'?'Log in':'Create account'}</Text><Feather name="arrow-right" size={17} color={DARK}/></>}
         </Pressable>
         <Text style={s.disclaimer}>{supabase ? 'Your account is protected by Supabase authentication. Never share your password with anyone.' : 'Setup required: add your Supabase project URL and anon key to the Codespaces environment before registering or signing in.'}</Text>
         <Text style={s.terms}>By continuing, you agree to Go Handy’s Terms of Service and Privacy Policy.</Text>
