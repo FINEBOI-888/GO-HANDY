@@ -7,12 +7,14 @@ on:
       - feature/account-profiles-and-onboarding
       - feature/go-handy-operations-and-ai-office
       - feature/inline-booking-match-and-auth-fix
+      - integration/marketplace-dec-2026
   push:
     branches:
       - feature/artisan-booking-flow
       - feature/account-profiles-and-onboarding
       - feature/go-handy-operations-and-ai-office
       - feature/inline-booking-match-and-auth-fix
+      - integration/marketplace-dec-2026
   workflow_dispatch:
 
 jobs:
