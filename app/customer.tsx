@@ -10,7 +10,7 @@ const GREEN = '#075B3B';
 const DARK = '#12372B';
 const categories = ['Plumbing', 'Electrical', 'Cleaning', 'Carpentry', 'AC Repair', 'Painting', 'Moving', 'Other'];
 type SavedAddress = { id: string; label: string; recipient_name: string; phone: string; address_line: string; city: string; state: string; is_default: boolean };
-import React from 'react';\n\nfunction MatchingRadar() {
+function MatchingRadar() {
   const pulse = React.useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const loop = Animated.loop(Animated.sequence([
