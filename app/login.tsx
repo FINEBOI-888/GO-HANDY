@@ -137,7 +137,7 @@ export default function LoginScreen() {
       const lower = raw.toLowerCase();
       setNeedsConfirmation(lower.includes('email not confirmed'));
       setError(lower.includes('rate limit') || lower.includes('too many requests')
-        ? 'Supabase has temporarily limited email requests. Please stop retrying for now; repeated attempts will extend the wait. Email delivery will improve once Go Handy’s custom SMTP domain is verified.'
+        ? 'Supabase’s shared test email service allows only 2 emails per hour across the whole project. Please stop retrying for now. A custom SMTP sender can raise this limit; Go Handy does not need to own a domain.'
         : lower.includes('email not confirmed')
           ? 'This account has not confirmed its email address yet. Use the button below to request a new confirmation email, then open that link before signing in.'
           : lower.includes('invalid login credentials')
@@ -178,7 +178,7 @@ export default function LoginScreen() {
       const raw = error instanceof Error ? error.message : 'Could not resend the confirmation email.';
       const lower = raw.toLowerCase();
       setError(lower.includes('rate limit') || lower.includes('too many requests')
-        ? 'Email delivery is temporarily rate-limited. Please wait before requesting another message.'
+        ? 'Supabase’s shared test email service allows only 2 emails per hour across the whole project. Stop retrying for now; custom SMTP is needed for reliable confirmation emails.'
         : raw);
     } finally {
       setBusy(false);
