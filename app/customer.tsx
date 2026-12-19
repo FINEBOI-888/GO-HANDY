@@ -82,6 +82,7 @@ export default function CustomerBookingScreen() {
 
   const [issue, setIssue] = useState('');
   const [address, setAddress] = useState('');
+  const [preferredTime, setPreferredTime] = useState('As soon as possible');
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [radius, setRadius] = useState(5);
@@ -119,6 +120,7 @@ export default function CustomerBookingScreen() {
         p_latitude: position.coords.latitude,
         p_longitude: position.coords.longitude,
         p_radius_miles: radius,
+        p_preferred_time: preferredTime.trim() || 'As soon as possible',
       });
       if (result.error) throw result.error;
       const bookingId = result.data as string;
@@ -160,10 +162,15 @@ export default function CustomerBookingScreen() {
       </> : null}
       <TextInput value={address} onChangeText={value => { setAddress(value); setSelectedAddressId(null); }} placeholder="Enter the address where help is needed" style={s.input} />
       <Text style={s.hint}>Your exact address is kept private until an artisan accepts the request.</Text>
+      <Text style={s.label}>When do you need help?</Text>
+      <View style={s.chips}>
+        {['As soon as possible', 'Today · afternoon', 'Tomorrow · morning', 'Tomorrow · afternoon'].map(value => <Pressable key={value} onPress={() => setPreferredTime(value)} style={[s.chip, preferredTime === value && s.chipActive]}><Text style={[s.chipText, preferredTime === value && s.chipTextActive]}>{value}</Text></Pressable>)}
+      </View>
+      <Text style={s.hint}>Confirm the exact appointment with the artisan after they accept.</Text>
       <Pressable onPress={submit} disabled={busy} style={[s.button, busy && { opacity: 0.65 }]}>
         {busy ? <ActivityIndicator color="#fff" /> : <><Feather name="search" size={16} color="#fff"/><Text style={s.buttonText}>Find available professionals</Text></>}
       </Pressable>
-      <View style={s.notice}><Feather name="shield" size={17} color={GREEN}/><Text style={s.noticeText}>The first twenty-minute assessment is free. Repair work starts only after you review and approve the artisan’s quotation.</Text></View>
+      <View style={s.notice}><Feather name="shield" size={17} color={GREEN}/><Text style={s.noticeText}>The first twenty-minute assessment is free. Repair work starts only after you review and approve the artisan’s quotation. Final pricing is confirmed after assessment.</Text></View>
     </ScrollView>
     <View style={s.tabs}>
       <Link href="/home" style={s.tab}>⌂  Home</Link>
@@ -204,6 +211,8 @@ export default function CustomerBookingScreen() {
             <MatchStep label="Professional accepts" />
           </View> : null}
           <View style={s.matchMeta}>
+            <Text style={s.matchMetaText}>PREFERRED TIME</Text>
+            <Text style={s.matchMetaAddress}>{preferredTime}</Text>
             <Text style={s.matchMetaText}>BOOKING REFERENCE</Text>
             <Text style={s.matchMetaAddress}>{matchingBookingId}</Text>
             <Text style={[s.matchMetaText,{marginTop:10}]}>STATUS: {matchingStatus.replaceAll('_',' ').toUpperCase()}</Text>
