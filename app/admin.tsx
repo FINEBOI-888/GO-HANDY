@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, type Href } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -6,7 +6,7 @@ const GREEN = '#075B3B';
 const DARK = '#15372B';
 
 function AdminLink({ href, icon, title, detail }: { href: '/office' | '/admin-provider-review' | '/home'; icon: keyof typeof Feather.glyphMap; title: string; detail: string }) {
-  return <Link href={href} style={s.link}>
+  return <Link href={href as Href} style={s.link}>
     <View style={s.icon}><Feather name={icon} size={20} color={GREEN}/></View>
     <View style={s.copy}><Text style={s.linkTitle}>{title}</Text><Text style={s.detail}>{detail}</Text></View>
     <Feather name="chevron-right" size={18} color="#84948B"/>
