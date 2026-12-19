@@ -8,7 +8,7 @@ const services=[
  {name:'Electrical',photo:'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=640&q=85',tone:'#D98213'},
  {name:'Plumbing',photo:'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?w=640&q=85',tone:'#2685C7'},
  {name:'Cleaning',photo:'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=640&q=85',tone:'#32945A'},
- {name:'Carpentry',photo:'https://images.unsplash.com/photo- woodworking-placeholder',tone:'#A86B32'},
+ {name:'Carpentry',photo:'https://images.unsplash.com/photo-1504148455328-c376907d081c?w=640&q=85',tone:'#A86B32'},
  {name:'AC Repair',photo:'https://images.unsplash.com/photo-1631545806609-6e5a5c2e6b4b?w=640&q=85',tone:'#258B91'},
  {name:'Painting',photo:'https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=640&q=85',tone:'#8951B8'},
  {name:'Moving',photo:'https://images.unsplash.com/photo-1600518464441-34d5a6f8b5c4?w=640&q=85',tone:'#C65C5C'},
