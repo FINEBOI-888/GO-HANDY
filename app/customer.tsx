@@ -149,18 +149,27 @@ export default function CustomerBookingScreen() {
           <View style={s.matchIcon}><Feather name={matchingStatus === 'accepted' ? 'check-circle' : 'search'} size={27} color={GREEN}/></View>
           <Text style={s.matchKicker}>GO HANDY BOOKING REQUEST</Text>
           <Text style={s.matchTitle}>
-            {matchingStatus === 'accepted' ? 'An artisan has accepted your request' :
+            {matchingStatus === 'requested' ? 'Your request has been sent' :
+             matchingStatus === 'accepted' ? 'An artisan has accepted your request' :
+             matchingStatus === 'in_progress' ? 'Your service is in progress' :
+             matchingStatus === 'completed' ? 'Your service is complete' :
              matchingStatus === 'cancelled' ? 'This request was cancelled' :
-             matchingStatus === 'declined' ? 'This request needs another match' :
-             'Your request has been sent'}
+             matchingStatus === 'disputed' ? 'Your booking needs support' :
+             'Your booking status has changed'}
           </Text>
           {matchingStatus === 'requested' ? <ActivityIndicator style={s.matchSpinner} color={GREEN} size="large"/> : null}
           <Text style={s.matchCopy}>
-            {matchingStatus === 'accepted'
-              ? 'Your booking is now assigned. Open your bookings to view the artisan and follow the next steps.'
-              : matchingStatus === 'requested'
-                ? 'We are notifying eligible artisans in your selected search area. This screen will update when an artisan accepts. No artisan has been confirmed yet.'
-                : 'You can review the request and its latest status in your bookings.'}
+            {matchingStatus === 'requested'
+              ? 'Your request is in the matching queue. An eligible artisan can accept it; no artisan is confirmed yet.'
+              : matchingStatus === 'accepted'
+                ? 'Your booking is assigned. Open your bookings to view the artisan and follow the next steps.'
+                : matchingStatus === 'in_progress'
+                  ? 'The artisan has started the job after your quotation approval. You can follow progress in your booking.'
+                  : matchingStatus === 'completed'
+                    ? 'The job is marked complete. Open your bookings to review the details and rate your experience.'
+                    : matchingStatus === 'disputed'
+                      ? 'Please open your booking and contact Go Handy support for assistance.'
+                      : 'You can review the request and its latest status in your bookings.'}
           </Text>
           <View style={s.matchMeta}>
             <Text style={s.matchMetaText}>BOOKING REFERENCE</Text>
