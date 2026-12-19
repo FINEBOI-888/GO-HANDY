@@ -6,15 +6,17 @@ import * as Linking from 'expo-linking';
  * Set EXPO_PUBLIC_APP_URL to the public HTTPS app origin when the browser
  * origin is not directly reachable (for example, GitHub Codespaces).
  */
-export function getAuthRedirectUrl(): string | undefined {
+export type AuthRedirectFlow = 'confirmation' | 'recovery';
+
+export function getAuthRedirectUrl(flow: AuthRedirectFlow = 'confirmation'): string | undefined {
   if (Platform.OS === 'web') {
     const configuredOrigin = process.env.EXPO_PUBLIC_APP_URL?.trim();
     const browserOrigin = typeof window !== 'undefined' ? window.location.origin : '';
     const origin = (configuredOrigin || browserOrigin).replace(/\/+$/, '');
-    return origin ? `${origin}/auth/callback` : undefined;
+    return origin ? `${origin}/auth/callback?flow=${flow}` : undefined;
   }
 
-  return Linking.createURL('auth/callback');
+  return Linking.createURL('auth/callback', { queryParams: { flow } });
 }
 
 export function isLoopbackAuthRedirect(url?: string | null): boolean {
