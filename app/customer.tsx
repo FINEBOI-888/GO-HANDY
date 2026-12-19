@@ -143,6 +143,40 @@ export default function CustomerBookingScreen() {
       <Link href="/bookings" style={s.tab}>▣  Bookings</Link>
       <Link href="/profile" style={s.tab}>◉  Profile</Link>
     </View>
+    <Modal visible={!!matchingBookingId} transparent animationType="fade" onRequestClose={() => setMatchingBookingId(null)}>
+      <View style={s.matchBackdrop}>
+        <View style={s.matchCard}>
+          <View style={s.matchIcon}><Feather name={matchingStatus === 'accepted' ? 'check-circle' : 'search'} size={27} color={GREEN}/></View>
+          <Text style={s.matchKicker}>GO HANDY BOOKING REQUEST</Text>
+          <Text style={s.matchTitle}>
+            {matchingStatus === 'accepted' ? 'An artisan has accepted your request' :
+             matchingStatus === 'cancelled' ? 'This request was cancelled' :
+             matchingStatus === 'declined' ? 'This request needs another match' :
+             'Your request has been sent'}
+          </Text>
+          {matchingStatus === 'requested' ? <ActivityIndicator style={s.matchSpinner} color={GREEN} size="large"/> : null}
+          <Text style={s.matchCopy}>
+            {matchingStatus === 'accepted'
+              ? 'Your booking is now assigned. Open your bookings to view the artisan and follow the next steps.'
+              : matchingStatus === 'requested'
+                ? 'We are notifying eligible artisans in your selected search area. This screen will update when an artisan accepts. No artisan has been confirmed yet.'
+                : 'You can review the request and its latest status in your bookings.'}
+          </Text>
+          <View style={s.matchMeta}>
+            <Text style={s.matchMetaText}>BOOKING REFERENCE</Text>
+            <Text style={s.matchMetaAddress}>{matchingBookingId}</Text>
+            <Text style={[s.matchMetaText,{marginTop:10}]}>STATUS: {matchingStatus.replaceAll('_',' ').toUpperCase()}</Text>
+          </View>
+          <Pressable style={s.matchPrimary} onPress={() => { setMatchingBookingId(null); router.push('/bookings'); }}>
+            <Text style={s.matchPrimaryText}>View my bookings</Text>
+            <Feather name="arrow-right" size={15} color="#fff"/>
+          </Pressable>
+          <Pressable style={s.matchSecondary} onPress={() => setMatchingBookingId(null)}>
+            <Text style={s.matchSecondaryText}>Close</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
   </View>;
 }
 
