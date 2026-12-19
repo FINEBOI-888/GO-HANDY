@@ -20,6 +20,7 @@ export default function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [needsConfirmation, setNeedsConfirmation] = useState(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -37,6 +38,7 @@ export default function LoginScreen() {
   const submit = async () => {
     setMessage('');
     setError('');
+    setNeedsConfirmation(false);
     if (!supabase) {
       setError('Authentication is not configured yet. Add your Supabase project URL and anon key to the Codespaces environment.');
       return;
@@ -118,8 +120,44 @@ export default function LoginScreen() {
     } catch (e) {
       const raw = e instanceof Error ? e.message : 'Something went wrong. Please try again.';
       const lower = raw.toLowerCase();
+      setNeedsConfirmation(lower.includes('email not confirmed'));
       setError(lower.includes('rate limit') || lower.includes('too many requests')
         ? 'Supabase has temporarily limited email requests. Please stop retrying for now; repeated attempts will extend the wait. Email delivery will improve once Go Handy’s custom SMTP domain is verified.'
+        : lower.includes('email not confirmed')
+          ? 'This account has not confirmed its email address yet. Use the button below to request a new confirmation email, then open that link before signing in.'
+          : raw);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resendConfirmation = async () => {
+    setError('');
+    setMessage('');
+    if (!supabase) {
+      setError('Authentication is not configured yet.');
+      return;
+    }
+    if (!email.trim()) {
+      setError('Enter the email address you used to create the account.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
+      const { error: resendError } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim().toLowerCase(),
+        ...(redirectTo ? { options: { emailRedirectTo: redirectTo } } : {}),
+      });
+      if (resendError) throw resendError;
+      setNeedsConfirmation(false);
+      setMessage('A new confirmation email has been requested. Check your inbox and spam folder before trying to sign in.');
+    } catch (error) {
+      const raw = error instanceof Error ? error.message : 'Could not resend the confirmation email.';
+      const lower = raw.toLowerCase();
+      setError(lower.includes('rate limit') || lower.includes('too many requests')
+        ? 'Email delivery is temporarily rate-limited. Please wait before requesting another message.'
         : raw);
     } finally {
       setBusy(false);
@@ -184,6 +222,7 @@ export default function LoginScreen() {
         <View style={s.field}><Feather name="lock" size={17} color="#8A9991"/><TextInput value={password} onChangeText={setPassword} placeholder="At least 8 characters" placeholderTextColor="#9AA69F" secureTextEntry={!showPassword} autoCapitalize="none" style={s.input}/><Pressable onPress={()=>setShowPassword(!showPassword)}><Feather name={showPassword?'eye-off':'eye'} size={17} color="#8A9991"/></Pressable></View>
         {mode==='login' && !recovery && <Pressable style={s.forgot} onPress={resetPassword}><Text style={s.forgotText}>Forgot password?</Text></Pressable>}
         {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
+        {needsConfirmation && <Pressable disabled={busy} style={s.forgot} onPress={resendConfirmation}><Text style={s.forgotText}>Resend confirmation email</Text></Pressable>}
         {!!message && <Text accessibilityRole="alert" style={s.message}>{message}</Text>}
         <Pressable disabled={busy} style={[s.primary,busy&&{opacity:0.65}]} onPress={submit}>
           {busy ? <ActivityIndicator color={DARK}/> : <><Text style={s.primaryText}>{recovery?'Update password':mode==='login'?'Log in':'Create account'}</Text><Feather name="arrow-right" size={17} color={DARK}/></>}
