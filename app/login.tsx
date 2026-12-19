@@ -141,7 +141,7 @@ export default function LoginScreen() {
     try {
       const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-        ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
+        ...(redirectTo ? { redirectTo } : {}),
       });
       if (resetError) {
         const lower = resetError.message.toLowerCase();
