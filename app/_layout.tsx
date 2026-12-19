@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Stack, usePathname, useRouter } from 'expo-router';
+import { Stack, usePathname, useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { supabase } from '../src/lib/supabase';
 import { getAccountHomeRoute } from '../src/lib/account';
@@ -18,22 +18,22 @@ export default function RootLayout() {
         if (!active) return;
 
         if (pathname === '/' || pathname === '/index' || pathname === '/login') {
-          router.replace(destination);
+          router.replace(destination as Href);
           return;
         }
 
         if ((pathname === '/admin' || pathname === '/office') && destination !== '/admin') {
-          router.replace(destination);
+          router.replace(destination as Href);
           return;
         }
 
         if (pathname === '/admin-provider-review' && destination !== '/admin') {
-          router.replace(destination);
+          router.replace(destination as Href);
           return;
         }
 
         if ((pathname === '/provider' || pathname === '/artisan-profile') && destination !== '/provider') {
-          router.replace(destination);
+          router.replace(destination as Href);
           return;
         }
 
