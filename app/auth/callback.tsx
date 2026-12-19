@@ -28,7 +28,7 @@ export default function AuthCallbackScreen() {
     let active = true;
     const currentUrl = typeof window !== 'undefined' ? new URL(window.location.href) : null;
     const hash = new URLSearchParams(currentUrl?.hash.replace(/^#/, '') || '');
-    const flowType = currentUrl?.searchParams.get('type') || hash.get('type');
+    const flowType = currentUrl?.searchParams.get('flow') || currentUrl?.searchParams.get('type') || hash.get('type');
     const linkError = currentUrl?.searchParams.get('error_description')
       || hash.get('error_description');
 
