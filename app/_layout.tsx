@@ -22,7 +22,12 @@ export default function RootLayout() {
           return;
         }
 
-        if (pathname === '/admin-provider-review' && destination !== '/admin-provider-review') {
+        if ((pathname === '/admin' || pathname === '/office') && destination !== '/admin') {
+          router.replace(destination);
+          return;
+        }
+
+        if (pathname === '/admin-provider-review' && destination !== '/admin') {
           router.replace(destination);
           return;
         }
@@ -43,9 +48,7 @@ export default function RootLayout() {
     void supabase.auth.getSession().then(({ data, error }) => {
       if (!active || error) return;
       if (!data.session) {
-        if (pathname !== '/login' && pathname !== '/' && pathname !== '/index') {
-          router.replace('/login');
-        }
+        if (pathname !== '/login' && pathname !== '/' && pathname !== '/index') router.replace('/login');
         return;
       }
       void routeUser(data.session.user.id);
@@ -54,15 +57,11 @@ export default function RootLayout() {
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
       if (!session) {
-        if (pathname !== '/login' && pathname !== '/' && pathname !== '/index') {
-          router.replace('/login');
-        }
+        if (pathname !== '/login' && pathname !== '/' && pathname !== '/index') router.replace('/login');
         return;
       }
       if (pathname === '/login' || pathname === '/' || pathname === '/index') {
-        Promise.resolve().then(() => {
-          if (active) void routeUser(session.user.id);
-        });
+        Promise.resolve().then(() => { if (active) void routeUser(session.user.id); });
       }
     });
 
