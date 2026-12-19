@@ -116,7 +116,11 @@ export default function LoginScreen() {
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+      const raw = e instanceof Error ? e.message : 'Something went wrong. Please try again.';
+      const lower = raw.toLowerCase();
+      setError(lower.includes('rate limit') || lower.includes('too many requests')
+        ? 'Supabase has temporarily limited email requests. Please stop retrying for now; repeated attempts will extend the wait. Email delivery will improve once Go Handy’s custom SMTP domain is verified.'
+        : raw);
     } finally {
       setBusy(false);
     }
@@ -134,13 +138,24 @@ export default function LoginScreen() {
       return;
     }
     setBusy(true);
-    const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-      ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
-    });
-    setBusy(false);
-    if (resetError) setError(resetError.message);
-    else setMessage('If an account exists for that email, a password-reset link has been sent.');
+    try {
+      const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+        ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
+      });
+      if (resetError) {
+        const lower = resetError.message.toLowerCase();
+        setError(lower.includes('rate limit') || lower.includes('too many requests')
+          ? 'Supabase has temporarily limited password-reset emails. Please do not keep retrying. We need to finish configuring Go Handy’s custom email delivery before recovery can work reliably.'
+          : resetError.message);
+      } else {
+        setMessage('If an account exists for that email, a password-reset link has been requested. Check your inbox and spam folder.');
+      }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not request a password reset. Please try again later.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
