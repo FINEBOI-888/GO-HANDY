@@ -209,7 +209,7 @@ export default function LoginScreen() {
       if (resetError) {
         const lower = resetError.message.toLowerCase();
         setError(lower.includes('rate limit') || lower.includes('too many requests')
-          ? 'Supabase has temporarily limited password-reset emails. Please do not keep retrying. We need to finish configuring Go Handy’s custom email delivery before recovery can work reliably.'
+          ? 'Supabase’s shared test email service has reached its project limit of 2 emails per hour. Please do not keep retrying. We can connect a verified Gmail SMTP sender for testing; Go Handy does not need its own domain for that.'
           : resetError.message);
       } else {
         setMessage('If an account exists for that email, a password-reset link has been requested. Check your inbox and spam folder.');
