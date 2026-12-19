@@ -25,6 +25,9 @@ export default function AuthCallbackScreen() {
       return;
     }
 
+    const client = supabase;
+    if (!client) return;
+
     let active = true;
     const currentUrl = typeof window !== 'undefined' ? new URL(window.location.href) : null;
     const hash = new URLSearchParams(currentUrl?.hash.replace(/^#/, '') || '');
@@ -32,7 +35,7 @@ export default function AuthCallbackScreen() {
     const linkError = currentUrl?.searchParams.get('error_description')
       || hash.get('error_description');
 
-    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+    const { data: listener } = client.auth.onAuthStateChange((event) => {
       if (active && event === 'PASSWORD_RECOVERY') {
         setRecovery(true);
         setChecking(false);
@@ -49,7 +52,7 @@ export default function AuthCallbackScreen() {
         return;
       }
 
-      const { data, error: sessionError } = await supabase.auth.getSession();
+      const { data, error: sessionError } = await client.auth.getSession();
       if (!active) return;
 
       if (sessionError) {
