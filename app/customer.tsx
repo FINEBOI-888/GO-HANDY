@@ -115,12 +115,11 @@ export default function CustomerBookingScreen() {
       const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const result = await supabase.rpc('create_booking_request', {
         p_category: category,
-        p_issue: issue.trim(),
+        p_issue: `${issue.trim()}\nPreferred time: ${preferredTime.trim() || 'As soon as possible'}`,
         p_address: address.trim(),
         p_latitude: position.coords.latitude,
         p_longitude: position.coords.longitude,
         p_radius_miles: radius,
-        p_preferred_time: preferredTime.trim() || 'As soon as possible',
       });
       if (result.error) throw result.error;
       const bookingId = result.data as string;
