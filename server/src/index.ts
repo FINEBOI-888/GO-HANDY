@@ -101,11 +101,12 @@ app.post('/admin/agent-tasks/:id/run', async (req, res) => {
 
     try {
       const result = await runAgent(task.agent_name as AgentName, task.description, user.id);
+      const nextStatus = result.humanApprovalRequired ? 'needs_human_approval' : 'completed';
       const { error: finishError } = await supabaseAdmin.from('ai_agent_tasks').update({
-        status: 'completed', report_id: result.report.id, completed_at: new Date().toISOString(), last_error: null,
+        status: nextStatus, report_id: result.report.id, completed_at: new Date().toISOString(), last_error: null,
       }).eq('id', task.id);
       if (finishError) throw finishError;
-      return res.json({ taskId: task.id, result });
+      return res.json({ taskId: task.id, status: nextStatus, result });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Agent execution failed.';
       await supabaseAdmin.from('ai_agent_tasks').update({ status: 'failed', last_error: message, completed_at: new Date().toISOString() }).eq('id', task.id);
