@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { router, Link } from 'expo-router';
+import { router, Link, useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { supabase } from '../src/lib/supabase';
@@ -8,11 +8,12 @@ const GREEN='#075B3B', DARK='#12372B';
 type PublicProvider={id:string;full_name:string;city:string|null;state:string|null;avatar_url:string|null;business_name:string|null;provider_bio:string|null;trade_category:string|null;experience_years:number|null;average_rating:number;review_count:number};
 type Service={id:string;provider_id:string;service_name:string;description:string|null;base_price_ngn:number|null;profile?:PublicProvider};
 export default function ExploreScreen(){
- const [services,setServices]=useState<Service[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[query,setQuery]=useState(''),[category,setCategory]=useState('All');
+ const params=useLocalSearchParams<{category?:string;query?:string}>();
+ const [services,setServices]=useState<Service[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[query,setQuery]=useState(typeof params.query==='string'?params.query:''),[category,setCategory]=useState(typeof params.category==='string'&&['Plumbing','Electrical','Cleaning','Carpentry','AC Repair','Painting','Moving'].includes(params.category)?params.category:'All');
  const categories=['All','Plumbing','Electrical','Cleaning','Carpentry','AC Repair','Painting','Moving'];
  useEffect(()=>{let alive=true;async function load(){
   if(!supabase){setError('Marketplace connection is not configured.');setLoading(false);return;}
-  const {data,error:e}=await supabase.from('provider_services').select('id,provider_id,service_name,description,base_price_ngn').eq('is_active',true).order('created_at',{ascending:false});
+  const {data,error:e}=await supabase.from('provider_services').select('id,provider_id,service_name,description,base_price_ngn,is_active,created_at').eq('is_active',true).order('created_at',{ascending:false});
   if(e){if(alive){setError(e.message);setLoading(false);}return;}
   const rows=(data||[]) as Service[],ids=[...new Set(rows.map(x=>x.provider_id))];
   const {data:profiles,error:profilesError}=ids.length
@@ -28,7 +29,7 @@ export default function ExploreScreen(){
   }
  }void load();return()=>{alive=false;};},[]);
  const visible=useMemo(()=>services.filter(x=>(category==='All'||x.service_name.toLowerCase()===category.toLowerCase())&&(!query.trim()||[x.service_name,x.description||'',x.profile?.full_name||'',x.profile?.city||'',x.profile?.state||''].join(' ').toLowerCase().includes(query.trim().toLowerCase()))),[services,category,query]);
- return <View style={s.page}><View style={s.header}><Link href="/home" style={s.back}>‹ Home</Link><Text style={s.kicker}>GO HANDY · DISCOVER</Text><Text style={s.title}>Find your professional</Text><Text style={s.sub}>Explore services published by Go Handy artisans.</Text>
+ return <View style={s.page}><View style={s.header}><Link href="/home" style={s.back}>‹ Home</Link><Text style={s.kicker}>GO HANDY · DISCOVER</Text><Text style={s.title}>{category==='All'?'Find your professional':category+' professionals'}</Text><Text style={s.sub}>Explore services published by Go Handy artisans.</Text>
   <View style={s.search}><Feather name="search" size={17} color="#819088"/><TextInput value={query} onChangeText={setQuery} placeholder="Search service, artisan or location" style={s.searchInput}/></View>
   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>{categories.map(x=><Pressable key={x} onPress={()=>setCategory(x)} style={[s.chip,category===x&&s.chipActive]}><Text style={[s.chipText,category===x&&s.chipTextActive]}>{x}</Text></Pressable>)}</ScrollView>
  </View><ScrollView contentContainerStyle={s.list}>
@@ -45,7 +46,7 @@ export default function ExploreScreen(){
     <Text style={s.rating}>{item.profile?.average_rating ? '★ '+Number(item.profile.average_rating).toFixed(1)+' · '+item.profile.review_count+' reviews' : 'New verified artisan'}</Text>
   </View>
   <View style={s.priceBox}><Text style={s.price}>{item.base_price_ngn!=null?'₦'+Number(item.base_price_ngn).toLocaleString('en-NG'):'Quote'}</Text><Text style={s.priceLabel}>Starting price</Text></View>
-  <Pressable style={s.book} onPress={()=>router.push({pathname:'/customer',params:{category:item.service_name}})}><Text style={s.bookText}>Request booking</Text><Feather name="arrow-right" size={14} color="#fff"/></Pressable>
- </View>)}</ScrollView><View style={s.tabs}><Link href="/home" style={s.tab}>⌂ Home</Link><Text style={s.tabActive}>⌕ Explore</Text><Link href="/bookings" style={s.tab}>▣ Bookings</Link><Link href="/profile" style={s.tab}>◉ Profile</Link></View></View>;
+  <Pressable style={s.book} onPress={async()=>{const {data}=await supabase?.auth.getUser()||{data:{user:null}};if(!data.user){router.push('/login');return;}router.push({pathname:'/customer',params:{category:item.service_name}});}}><Text style={s.bookText}>Request booking</Text><Feather name="arrow-right" size={14} color="#fff"/></Pressable>
+ </View>)}</ScrollView><View style={s.tabs}><Link href="/home" style={s.tab}>⌂ Home</Link><Text style={s.tabActive}>⌕ Explore</Text><Link href="/login" style={s.tab}>Sign in</Link></View></View>;
 }
 const s=StyleSheet.create({page:{flex:1,backgroundColor:'#F7FAF8'},header:{paddingHorizontal:19,paddingTop:48,paddingBottom:10},back:{color:GREEN,fontSize:11,fontWeight:'900',marginBottom:20},kicker:{fontSize:9,fontWeight:'900',letterSpacing:1.3,color:'#839188'},title:{fontSize:26,fontWeight:'900',color:DARK,marginTop:7},sub:{fontSize:11,color:'#75847D',lineHeight:17,marginTop:5},search:{height:47,backgroundColor:'#fff',borderWidth:1,borderColor:'#E5ECE7',borderRadius:13,marginTop:15,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:9},searchInput:{flex:1,fontSize:11,color:DARK},chips:{gap:7,paddingVertical:13},chip:{paddingHorizontal:12,paddingVertical:8,borderRadius:18,backgroundColor:'#fff',borderWidth:1,borderColor:'#E5ECE7'},chipActive:{backgroundColor:GREEN,borderColor:GREEN},chipText:{fontSize:9,fontWeight:'800',color:'#65756C'},chipTextActive:{color:'#fff'},list:{paddingHorizontal:16,paddingBottom:25},card:{backgroundColor:'#fff',borderRadius:15,borderWidth:1,borderColor:'#E8EEE9',padding:13,marginBottom:10,flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:10},avatar:{width:52,height:52,borderRadius:16,backgroundColor:'#EAF3ED',alignItems:'center',justifyContent:'center',overflow:'hidden'},avatarImage:{width:52,height:52,borderRadius:16},avatarText:{fontWeight:'900',color:GREEN},info:{flex:1,minWidth:140},name:{fontSize:12,fontWeight:'900',color:DARK},provider:{fontSize:10,color:GREEN,fontWeight:'800',marginTop:3},rating:{fontSize:9,color:'#A46B15',fontWeight:'800',marginTop:4},description:{fontSize:9,color:'#75847D',marginTop:4,lineHeight:14},location:{fontSize:9,color:'#8A9991',marginTop:4},priceBox:{alignItems:'flex-end'},price:{fontSize:12,fontWeight:'900',color:DARK},priceLabel:{fontSize:8,color:'#8A9991',marginTop:2},book:{width:'100%',backgroundColor:GREEN,borderRadius:10,padding:12,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:7},bookText:{fontSize:10,fontWeight:'900',color:'#fff'},empty:{alignItems:'center',padding:35,gap:9},emptyTitle:{fontSize:15,fontWeight:'900',color:DARK},retry:{backgroundColor:GREEN,borderRadius:10,paddingHorizontal:18,paddingVertical:10},retryText:{color:'#fff',fontWeight:'900',fontSize:10},tabs:{height:60,backgroundColor:'#fff',borderTopWidth:1,borderTopColor:'#E8EEE9',flexDirection:'row',alignItems:'center',justifyContent:'space-around'},tab:{fontSize:10,color:'#809087',fontWeight:'700'},tabActive:{fontSize:10,color:GREEN,fontWeight:'900'}});

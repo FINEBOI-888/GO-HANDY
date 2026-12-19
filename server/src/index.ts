@@ -8,6 +8,19 @@ import { isAdmin, supabaseAdmin, verifyUser } from './lib/supabase.js';
 const app = express();
 app.use(express.json({ limit: '32kb' }));
 
+const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
+app.use((req, res, next) => {
+  const origin = req.header('origin');
+  if (origin && (allowedOrigins.includes('*') || allowedOrigins.includes(origin))) {
+    res.setHeader('Access-Control-Allow-Origin', allowedOrigins.includes('*') ? '*' : origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'go-handy-api' }));
 app.get('/agents', (_req, res) => res.json(Object.values(agents).map(({ name, purpose, requiresHumanApproval }) => ({ name, purpose, requiresHumanApproval }))));
 
@@ -50,7 +63,7 @@ app.get('/admin/agent-reports', async (req, res) => {
 const createTaskSchema = z.object({
   title: z.string().trim().min(3).max(160),
   description: z.string().trim().min(3).max(6000),
-  agent_name: z.enum(['orchestrator','product_manager','customer_assistant','provider_matching','booking','customer_support','provider_onboarding','trust_safety','admin_intelligence','quality_assurance']),
+  agent_name: z.enum(['orchestrator','product_manager','customer_assistant','provider_matching','booking','customer_support','provider_onboarding','trust_safety','admin_intelligence','quality_assurance','marketing_growth','sales_partnerships']),
   priority: z.enum(['low','normal','high','urgent']).default('normal'),
 });
 
@@ -88,11 +101,12 @@ app.post('/admin/agent-tasks/:id/run', async (req, res) => {
 
     try {
       const result = await runAgent(task.agent_name as AgentName, task.description, user.id);
+      const nextStatus = result.humanApprovalRequired ? 'needs_human_approval' : 'completed';
       const { error: finishError } = await supabaseAdmin.from('ai_agent_tasks').update({
-        status: 'completed', report_id: result.report.id, completed_at: new Date().toISOString(), last_error: null,
+        status: nextStatus, report_id: result.report.id, completed_at: new Date().toISOString(), last_error: null,
       }).eq('id', task.id);
       if (finishError) throw finishError;
-      return res.json({ taskId: task.id, result });
+      return res.json({ taskId: task.id, status: nextStatus, result });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Agent execution failed.';
       await supabaseAdmin.from('ai_agent_tasks').update({ status: 'failed', last_error: message, completed_at: new Date().toISOString() }).eq('id', task.id);
@@ -104,11 +118,11 @@ app.post('/admin/agent-tasks/:id/run', async (req, res) => {
 });
 
 const requestSchema = z.object({
-  agent: z.enum(['customer_assistant','provider_matching','booking','customer_support','provider_onboarding','trust_safety','admin_intelligence','product_manager','quality_assurance','orchestrator']),
+  agent: z.enum(['customer_assistant','provider_matching','booking','customer_support','provider_onboarding','trust_safety','admin_intelligence','product_manager','quality_assurance','orchestrator','marketing_growth','sales_partnerships']),
   message: z.string().trim().min(1).max(6000),
 });
 app.post('/ai/message', async (req, res) => {
-  const token = (req.header('authorization') || '').match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = (req.header('authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return res.status(401).json({ error: 'Sign in is required.' });
   const user = await verifyUser(token);
   if (!user) return res.status(401).json({ error: 'Your session is invalid or expired.' });

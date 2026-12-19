@@ -116,7 +116,11 @@ export default function LoginScreen() {
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+      const raw = e instanceof Error ? e.message : 'Something went wrong. Please try again.';
+      const lower = raw.toLowerCase();
+      setError(lower.includes('rate limit') || lower.includes('too many requests')
+        ? 'Supabase has temporarily limited email requests. Please stop retrying for now; repeated attempts will extend the wait. Email delivery will improve once Go Handy’s custom SMTP domain is verified.'
+        : raw);
     } finally {
       setBusy(false);
     }
@@ -134,13 +138,24 @@ export default function LoginScreen() {
       return;
     }
     setBusy(true);
-    const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-      ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
-    });
-    setBusy(false);
-    if (resetError) setError(resetError.message);
-    else setMessage('If an account exists for that email, a password-reset link has been sent.');
+    try {
+      const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+        ...(redirectTo ? { redirectTo } : {}),
+      });
+      if (resetError) {
+        const lower = resetError.message.toLowerCase();
+        setError(lower.includes('rate limit') || lower.includes('too many requests')
+          ? 'Supabase has temporarily limited password-reset emails. Please do not keep retrying. We need to finish configuring Go Handy’s custom email delivery before recovery can work reliably.'
+          : resetError.message);
+      } else {
+        setMessage('If an account exists for that email, a password-reset link has been requested. Check your inbox and spam folder.');
+      }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not request a password reset. Please try again later.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -173,6 +188,7 @@ export default function LoginScreen() {
         <Pressable disabled={busy} style={[s.primary,busy&&{opacity:0.65}]} onPress={submit}>
           {busy ? <ActivityIndicator color={DARK}/> : <><Text style={s.primaryText}>{recovery?'Update password':mode==='login'?'Log in':'Create account'}</Text><Feather name="arrow-right" size={17} color={DARK}/></>}
         </Pressable>
+        {!recovery && <Pressable style={s.guestButton} onPress={()=>router.replace('/home')}><Text style={s.guestText}>Continue browsing as guest</Text><Feather name="arrow-right" size={15} color={GREEN}/></Pressable>}
         <Text style={s.disclaimer}>{supabase ? 'Your account is protected by Supabase authentication. Never share your password with anyone.' : 'Setup required: add your Supabase project URL and anon key to the Codespaces environment before registering or signing in.'}</Text>
         <Text style={s.terms}>By continuing, you agree to Go Handy’s Terms of Service and Privacy Policy.</Text>
       </View>
@@ -186,5 +202,5 @@ const s=StyleSheet.create({
  hero:{backgroundColor:GREEN,borderRadius:22,padding:21,marginBottom:20},eyebrow:{fontSize:9,fontWeight:'900',letterSpacing:1.1,color:'#CDE8D7'},heroTitle:{fontSize:27,lineHeight:32,fontWeight:'900',color:'#fff',marginTop:10,maxWidth:390},heroCopy:{fontSize:12,lineHeight:19,color:'#DCEDE3',marginTop:8,maxWidth:420},heroIcons:{flexDirection:'row',gap:10,marginTop:17},heroIcon:{width:38,height:38,borderRadius:12,backgroundColor:'#FFFFFF22',alignItems:'center',justifyContent:'center'},
  formCard:{backgroundColor:'#fff',borderRadius:21,padding:20,borderWidth:1,borderColor:'#E8EEE9'},title:{fontSize:23,fontWeight:'900',color:DARK},subtitle:{fontSize:12,color:'#75847D',marginTop:5,marginBottom:17},switcher:{flexDirection:'row',backgroundColor:'#F1F5F2',borderRadius:12,padding:4,marginBottom:17},switchTab:{flex:1,padding:11,borderRadius:9,alignItems:'center'},switchActive:{backgroundColor:'#fff',elevation:1},switchText:{fontSize:11,fontWeight:'800',color:'#7D8A83'},switchTextActive:{color:GREEN},
  label:{fontSize:11,fontWeight:'800',color:DARK,marginBottom:7,marginTop:9},field:{height:49,borderWidth:1,borderColor:'#E3EAE5',borderRadius:12,paddingHorizontal:13,flexDirection:'row',alignItems:'center',gap:10},input:{flex:1,fontSize:12,color:DARK},roleRow:{flexDirection:'row',gap:9},roleButton:{flex:1,borderWidth:1,borderColor:'#E3EAE5',borderRadius:11,padding:12,alignItems:'center'},roleSelected:{borderColor:GREEN,backgroundColor:'#EAF3ED'},roleText:{fontSize:11,fontWeight:'800',color:'#7D8A83'},roleTextSelected:{color:GREEN},forgot:{alignSelf:'flex-end',marginTop:11},forgotText:{fontSize:10,fontWeight:'800',color:GREEN},
- primary:{height:51,backgroundColor:ORANGE,borderRadius:13,marginTop:19,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9},primaryText:{fontSize:12,fontWeight:'900',color:DARK},error:{fontSize:11,lineHeight:16,color:'#B42318',backgroundColor:'#FEF0EF',padding:11,borderRadius:10,marginTop:13},message:{fontSize:11,lineHeight:16,color:GREEN,backgroundColor:'#EAF3ED',padding:11,borderRadius:10,marginTop:13},disclaimer:{fontSize:10,lineHeight:15,color:'#80612F',backgroundColor:'#FFF6E8',padding:11,borderRadius:10,marginTop:13},terms:{fontSize:9,lineHeight:15,color:'#89958E',textAlign:'center',marginTop:14},footer:{fontSize:8,fontWeight:'800',letterSpacing:1,color:'#A4B0A9',textAlign:'center',marginTop:20}
+ guestButton:{height:46,borderWidth:1,borderColor:'#DCE8DF',borderRadius:12,marginTop:10,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},guestText:{fontSize:11,fontWeight:'900',color:GREEN},primary:{height:51,backgroundColor:ORANGE,borderRadius:13,marginTop:19,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9},primaryText:{fontSize:12,fontWeight:'900',color:DARK},error:{fontSize:11,lineHeight:16,color:'#B42318',backgroundColor:'#FEF0EF',padding:11,borderRadius:10,marginTop:13},message:{fontSize:11,lineHeight:16,color:GREEN,backgroundColor:'#EAF3ED',padding:11,borderRadius:10,marginTop:13},disclaimer:{fontSize:10,lineHeight:15,color:'#80612F',backgroundColor:'#FFF6E8',padding:11,borderRadius:10,marginTop:13},terms:{fontSize:9,lineHeight:15,color:'#89958E',textAlign:'center',marginTop:14},footer:{fontSize:8,fontWeight:'800',letterSpacing:1,color:'#A4B0A9',textAlign:'center',marginTop:20}
 });

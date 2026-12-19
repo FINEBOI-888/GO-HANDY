@@ -4,6 +4,8 @@ import { StatusBar } from 'expo-status-bar';
 import { supabase } from '../src/lib/supabase';
 import { getAccountHomeRoute } from '../src/lib/account';
 
+const GUEST_ROUTES = new Set(['/', '/index', '/login', '/home', '/explore', '/marketplace']);
+
 export default function RootLayout() {
   const router = useRouter();
   const pathname = usePathname();
@@ -45,19 +47,22 @@ export default function RootLayout() {
       }
     };
 
-    void supabase.auth.getSession().then(({ data, error }) => {
+    const enforceAccess = async () => {
+      const { data, error } = await supabase!.auth.getSession();
       if (!active || error) return;
       if (!data.session) {
-        if (pathname !== '/login' && pathname !== '/' && pathname !== '/index') router.replace('/login');
+        if (!GUEST_ROUTES.has(pathname)) router.replace('/login');
         return;
       }
-      void routeUser(data.session.user.id);
-    });
+      await routeUser(data.session.user.id);
+    };
+
+    void enforceAccess();
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
       if (!session) {
-        if (pathname !== '/login' && pathname !== '/' && pathname !== '/index') router.replace('/login');
+        if (!GUEST_ROUTES.has(pathname)) router.replace('/login');
         return;
       }
       if (pathname === '/login' || pathname === '/' || pathname === '/index') {

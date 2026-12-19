@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { router, Link } from 'expo-router';
 import * as Location from 'expo-location';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { supabase } from '../src/lib/supabase';
 
@@ -58,6 +58,23 @@ export default function CustomerBookingScreen() {
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [radius, setRadius] = useState(5);
   const [busy, setBusy] = useState(false);
+  const [matchingBookingId, setMatchingBookingId] = useState<string | null>(null);
+  const [matchingStatus, setMatchingStatus] = useState('requested');
+
+  useEffect(() => {
+    if (!supabase || !matchingBookingId) return;
+    let active = true;
+    const refresh = async () => {
+      const { data, error } = await supabase!.from('bookings').select('status').eq('id', matchingBookingId).maybeSingle();
+      if (!active || error || !data) return;
+      setMatchingStatus(data.status);
+    };
+    void refresh();
+    const channel = supabase.channel(`booking-match-${matchingBookingId}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bookings', filter: `id=eq.${matchingBookingId}` }, () => { void refresh(); })
+      .subscribe();
+    return () => { active = false; void supabase?.removeChannel(channel); };
+  }, [matchingBookingId]);
 
   async function submit() {
     if (!supabase) return Alert.alert('Connection unavailable', 'Please check the app connection and try again.');
@@ -78,7 +95,8 @@ export default function CustomerBookingScreen() {
       if (result.error) throw result.error;
       const bookingId = result.data as string;
       if (!bookingId) throw new Error('The request was sent but no booking reference was returned.');
-      router.replace({ pathname: '/booking-tracking', params: { id: bookingId } });
+      setMatchingStatus('requested');
+      setMatchingBookingId(bookingId);
     } catch (error) {
       Alert.alert('Could not send request', error instanceof Error ? error.message : 'Please try again.');
     } finally {
@@ -125,6 +143,49 @@ export default function CustomerBookingScreen() {
       <Link href="/bookings" style={s.tab}>▣  Bookings</Link>
       <Link href="/profile" style={s.tab}>◉  Profile</Link>
     </View>
+    <Modal visible={!!matchingBookingId} transparent animationType="fade" onRequestClose={() => setMatchingBookingId(null)}>
+      <View style={s.matchBackdrop}>
+        <View style={s.matchCard}>
+          <View style={s.matchIcon}><Feather name={matchingStatus === 'accepted' ? 'check-circle' : 'search'} size={27} color={GREEN}/></View>
+          <Text style={s.matchKicker}>GO HANDY BOOKING REQUEST</Text>
+          <Text style={s.matchTitle}>
+            {matchingStatus === 'requested' ? 'Your request has been sent' :
+             matchingStatus === 'accepted' ? 'An artisan has accepted your request' :
+             matchingStatus === 'in_progress' ? 'Your service is in progress' :
+             matchingStatus === 'completed' ? 'Your service is complete' :
+             matchingStatus === 'cancelled' ? 'This request was cancelled' :
+             matchingStatus === 'disputed' ? 'Your booking needs support' :
+             'Your booking status has changed'}
+          </Text>
+          {matchingStatus === 'requested' ? <ActivityIndicator style={s.matchSpinner} color={GREEN} size="large"/> : null}
+          <Text style={s.matchCopy}>
+            {matchingStatus === 'requested'
+              ? 'Your request is in the matching queue. An eligible artisan can accept it; no artisan is confirmed yet.'
+              : matchingStatus === 'accepted'
+                ? 'Your booking is assigned. Open your bookings to view the artisan and follow the next steps.'
+                : matchingStatus === 'in_progress'
+                  ? 'The artisan has started the job after your quotation approval. You can follow progress in your booking.'
+                  : matchingStatus === 'completed'
+                    ? 'The job is marked complete. Open your bookings to review the details and rate your experience.'
+                    : matchingStatus === 'disputed'
+                      ? 'Please open your booking and contact Go Handy support for assistance.'
+                      : 'You can review the request and its latest status in your bookings.'}
+          </Text>
+          <View style={s.matchMeta}>
+            <Text style={s.matchMetaText}>BOOKING REFERENCE</Text>
+            <Text style={s.matchMetaAddress}>{matchingBookingId}</Text>
+            <Text style={[s.matchMetaText,{marginTop:10}]}>STATUS: {matchingStatus.replaceAll('_',' ').toUpperCase()}</Text>
+          </View>
+          <Pressable style={s.matchPrimary} onPress={() => { setMatchingBookingId(null); router.push('/bookings'); }}>
+            <Text style={s.matchPrimaryText}>View my bookings</Text>
+            <Feather name="arrow-right" size={15} color="#fff"/>
+          </Pressable>
+          <Pressable style={s.matchSecondary} onPress={() => setMatchingBookingId(null)}>
+            <Text style={s.matchSecondaryText}>Close</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
   </View>;
 }
 
@@ -142,5 +203,19 @@ const s = StyleSheet.create({
   button:{marginTop:20,backgroundColor:GREEN,borderRadius:13,padding:16,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:9},
   buttonText:{color:'#fff',fontSize:12,fontWeight:'900'},notice:{marginTop:18,padding:14,backgroundColor:'#EAF3ED',borderRadius:13,flexDirection:'row',gap:10,alignItems:'flex-start'},
   noticeText:{flex:1,fontSize:10,lineHeight:16,color:'#52635A'},tabs:{height:60,backgroundColor:'#fff',borderTopWidth:1,borderTopColor:'#E8EEE9',flexDirection:'row',alignItems:'center',justifyContent:'space-around'},
-  tab:{fontSize:10,color:GREEN,fontWeight:'800'}
+  tab:{fontSize:10,color:GREEN,fontWeight:'800'},
+  matchBackdrop:{flex:1,backgroundColor:'rgba(10,28,20,0.62)',justifyContent:'center',alignItems:'center',padding:20},
+  matchCard:{width:'100%',maxWidth:430,backgroundColor:'#fff',borderRadius:22,padding:24,alignItems:'center'},
+  matchIcon:{width:62,height:62,borderRadius:31,backgroundColor:'#EAF3ED',alignItems:'center',justifyContent:'center'},
+  matchKicker:{fontSize:9,fontWeight:'900',letterSpacing:1.3,color:'#819187',marginTop:17},
+  matchTitle:{fontSize:22,lineHeight:28,fontWeight:'900',color:DARK,textAlign:'center',marginTop:8},
+  matchSpinner:{marginTop:20,marginBottom:4},
+  matchCopy:{fontSize:12,lineHeight:19,color:'#718078',textAlign:'center',marginTop:13},
+  matchMeta:{width:'100%',backgroundColor:'#F4F8F5',borderRadius:13,padding:13,marginTop:19},
+  matchMetaText:{fontSize:10,fontWeight:'900',color:GREEN},
+  matchMetaAddress:{fontSize:10,lineHeight:15,color:'#68776F',marginTop:5},
+  matchPrimary:{width:'100%',backgroundColor:GREEN,borderRadius:12,padding:14,marginTop:17,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9},
+  matchPrimaryText:{fontSize:11,fontWeight:'900',color:'#fff'},
+  matchSecondary:{padding:13,marginTop:5},
+  matchSecondaryText:{fontSize:10,fontWeight:'800',color:'#A34D45'}
 });
