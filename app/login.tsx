@@ -3,6 +3,7 @@ import { router, type Href } from 'expo-router';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { supabase } from '../src/lib/supabase';
+import { getAuthRedirectUrl, isLoopbackAuthRedirect } from '../src/lib/auth-redirect';
 import { getAccountHomeRoute } from '../src/lib/account';
 
 const GREEN = '#075B3B', DARK = '#12372B', ORANGE = '#F58A24';
@@ -28,7 +29,7 @@ export default function LoginScreen() {
       if (event === 'PASSWORD_RECOVERY') {
         setRecovery(true);
         setMode('login');
-        setMessage('Choose a new password for your Go Handy administrator account.');
+        setMessage('Choose a new password for your Go Handy account.');
         setError('');
       }
     });
@@ -70,10 +71,18 @@ export default function LoginScreen() {
           router.replace(destination as Href);
         }
       } else if (mode === 'register') {
+        const emailRedirectTo = getAuthRedirectUrl();
+        if (Platform.OS === 'web' && isLoopbackAuthRedirect(emailRedirectTo)) {
+          setError('This Go Handy tab is using localhost. Open the app from your Codespaces Ports tab using its forwarded HTTPS address, then create your account again so the email link can return to Go Handy.');
+          return;
+        }
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: email.trim().toLowerCase(),
           password,
-          options: { data: { full_name: name.trim(), role } },
+          options: {
+            data: { full_name: name.trim(), role },
+            ...(emailRedirectTo ? { emailRedirectTo } : {}),
+          },
         });
         if (signUpError) throw signUpError;
 
@@ -125,7 +134,9 @@ export default function LoginScreen() {
         ? 'Supabase has temporarily limited email requests. Please stop retrying for now; repeated attempts will extend the wait. Email delivery will improve once Go Handy’s custom SMTP domain is verified.'
         : lower.includes('email not confirmed')
           ? 'This account has not confirmed its email address yet. Use the button below to request a new confirmation email, then open that link before signing in.'
-          : raw);
+          : lower.includes('invalid login credentials')
+            ? 'The email or password did not match. Check the email address, or use Forgot password to set a fresh password.'
+            : raw);
     } finally {
       setBusy(false);
     }
@@ -144,7 +155,11 @@ export default function LoginScreen() {
     }
     setBusy(true);
     try {
-      const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
+      const redirectTo = getAuthRedirectUrl();
+      if (Platform.OS === 'web' && isLoopbackAuthRedirect(redirectTo)) {
+        setError('This Go Handy tab is using localhost. Open the app from your Codespaces Ports tab using its forwarded HTTPS address, then request a new confirmation email.');
+        return;
+      }
       const { error: resendError } = await supabase.auth.resend({
         type: 'signup',
         email: email.trim().toLowerCase(),
@@ -177,7 +192,11 @@ export default function LoginScreen() {
     }
     setBusy(true);
     try {
-      const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
+      const redirectTo = getAuthRedirectUrl();
+      if (Platform.OS === 'web' && isLoopbackAuthRedirect(redirectTo)) {
+        setError('This Go Handy tab is using localhost. A password-reset email would send you back to an unreachable localhost page. Open Go Handy from your Codespaces Ports tab using its forwarded HTTPS address, then request a fresh reset link.');
+        return;
+      }
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
         ...(redirectTo ? { redirectTo } : {}),
       });
