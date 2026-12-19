@@ -64,7 +64,7 @@ export default function OfficeScreen() {
 
   const counts={queued:tasks.filter(t=>t.status==='queued').length,running:tasks.filter(t=>t.status==='in_progress').length,completed:tasks.filter(t=>t.status==='completed').length};
   return <View style={s.page}><ScrollView contentContainerStyle={s.content}>
-    <View style={s.hero}><Link href="/admin-provider-review" style={s.back}>‹ Admin dashboard</Link><Text style={s.kicker}>GO HANDY · OPERATIONS</Text><Text style={s.title}>AI Staff Office</Text><Text style={s.subtitle}>Your team workspace, reporting to you through Alex Morgan.</Text>
+    <View style={s.hero}><Link href="/admin" style={s.back}>‹ Admin dashboard</Link><Text style={s.kicker}>GO HANDY · OPERATIONS</Text><Text style={s.title}>AI Staff Office</Text><Text style={s.subtitle}>Your team workspace, reporting to you through Alex Morgan.</Text>
       <View style={s.lead}><View style={s.leadIcon}><Feather name="compass" size={22} color="#fff"/></View><View><Text style={s.leadName}>Alex Morgan</Text><Text style={s.leadRole}>Chief AI Orchestrator · Team lead</Text></View></View>
     </View>
     <View style={s.notice}><Feather name="shield" color={GREEN} size={16}/><Text style={s.noticeText}>{notice}</Text></View>
