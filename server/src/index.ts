@@ -108,10 +108,14 @@ const requestSchema = z.object({
   message: z.string().trim().min(1).max(6000),
 });
 app.post('/ai/message', async (req, res) => {
+  const token = (req.header('authorization') || '').match(/^Bearer\\s+(.+)$/i)?.[1];
+  if (!token) return res.status(401).json({ error: 'Sign in is required.' });
+  const user = await verifyUser(token);
+  if (!user) return res.status(401).json({ error: 'Your session is invalid or expired.' });
   const parsed = requestSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid request', details: parsed.error.flatten() });
   try {
-    const result = await runAgent(parsed.data.agent as AgentName, parsed.data.message, '00000000-0000-0000-0000-000000000000');
+    const result = await runAgent(parsed.data.agent as AgentName, parsed.data.message, user.id);
     return res.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unexpected server error';
