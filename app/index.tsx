@@ -1,6 +1,6 @@
 import { Redirect } from 'expo-router';
 
-// The root URL should show authentication first, not bypass it to the marketplace.
+// Guests can land on the public home screen; authenticated users are routed by RootLayout.
 export default function IndexRoute() {
-  return <Redirect href="/login" />;
+  return <Redirect href="/home" />;
 }
