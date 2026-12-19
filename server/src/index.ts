@@ -108,7 +108,7 @@ const requestSchema = z.object({
   message: z.string().trim().min(1).max(6000),
 });
 app.post('/ai/message', async (req, res) => {
-  const token = (req.header('authorization') || '').match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = (req.header('authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return res.status(401).json({ error: 'Sign in is required.' });
   const user = await verifyUser(token);
   if (!user) return res.status(401).json({ error: 'Your session is invalid or expired.' });
