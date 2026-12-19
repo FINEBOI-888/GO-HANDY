@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { router, Link } from 'expo-router';
+import { router, Link, useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { supabase } from '../src/lib/supabase';
@@ -8,7 +8,8 @@ const GREEN='#075B3B', DARK='#12372B';
 type PublicProvider={id:string;full_name:string;city:string|null;state:string|null;avatar_url:string|null;business_name:string|null;provider_bio:string|null;trade_category:string|null;experience_years:number|null;average_rating:number;review_count:number};
 type Service={id:string;provider_id:string;service_name:string;description:string|null;base_price_ngn:number|null;profile?:PublicProvider};
 export default function ExploreScreen(){
- const [services,setServices]=useState<Service[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[query,setQuery]=useState(''),[category,setCategory]=useState('All');
+ const params=useLocalSearchParams<{category?:string;query?:string}>();
+ const [services,setServices]=useState<Service[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[query,setQuery]=useState(typeof params.query==='string'?params.query:''),[category,setCategory]=useState(typeof params.category==='string'&&['Plumbing','Electrical','Cleaning','Carpentry','AC Repair','Painting','Moving'].includes(params.category)?params.category:'All');
  const categories=['All','Plumbing','Electrical','Cleaning','Carpentry','AC Repair','Painting','Moving'];
  useEffect(()=>{let alive=true;async function load(){
   if(!supabase){setError('Marketplace connection is not configured.');setLoading(false);return;}
@@ -28,7 +29,7 @@ export default function ExploreScreen(){
   }
  }void load();return()=>{alive=false;};},[]);
  const visible=useMemo(()=>services.filter(x=>(category==='All'||x.service_name.toLowerCase()===category.toLowerCase())&&(!query.trim()||[x.service_name,x.description||'',x.profile?.full_name||'',x.profile?.city||'',x.profile?.state||''].join(' ').toLowerCase().includes(query.trim().toLowerCase()))),[services,category,query]);
- return <View style={s.page}><View style={s.header}><Link href="/home" style={s.back}>‹ Home</Link><Text style={s.kicker}>GO HANDY · DISCOVER</Text><Text style={s.title}>Find your professional</Text><Text style={s.sub}>Explore services published by Go Handy artisans.</Text>
+ return <View style={s.page}><View style={s.header}><Link href="/home" style={s.back}>‹ Home</Link><Text style={s.kicker}>GO HANDY · DISCOVER</Text><Text style={s.title}>{category==='All'?'Find your professional':category+' professionals'}</Text><Text style={s.sub}>Explore services published by Go Handy artisans.</Text>
   <View style={s.search}><Feather name="search" size={17} color="#819088"/><TextInput value={query} onChangeText={setQuery} placeholder="Search service, artisan or location" style={s.searchInput}/></View>
   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>{categories.map(x=><Pressable key={x} onPress={()=>setCategory(x)} style={[s.chip,category===x&&s.chipActive]}><Text style={[s.chipText,category===x&&s.chipTextActive]}>{x}</Text></Pressable>)}</ScrollView>
  </View><ScrollView contentContainerStyle={s.list}>
