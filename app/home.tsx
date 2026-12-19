@@ -1,7 +1,7 @@
 import { Link, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Animated, Image, ScrollView, StyleSheet, Text, TextInput, View, Pressable, StatusBar } from 'react-native';
+import { Animated, ScrollView, StyleSheet, Text, TextInput, View, Pressable, StatusBar } from 'react-native';
 
 const GREEN='#075B3B', DARK='#12372B', ORANGE='#F58A24';
 const services=[
