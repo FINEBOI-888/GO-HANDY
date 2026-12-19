@@ -192,7 +192,7 @@ export default function LoginScreen() {
     }
     setBusy(true);
     try {
-      const redirectTo = getAuthRedirectUrl();
+      const redirectTo = getAuthRedirectUrl('recovery');
       if (Platform.OS === 'web' && isLoopbackAuthRedirect(redirectTo)) {
         setError('This Go Handy tab is using localhost. A password-reset email would send you back to an unreachable localhost page. Open Go Handy from your Codespaces Ports tab using its forwarded HTTPS address, then request a fresh reset link.');
         return;
