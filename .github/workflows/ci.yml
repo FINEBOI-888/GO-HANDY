@@ -1,0 +1,47 @@
+name: Go Handy CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "fix/**", "integration/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-handy-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mobile:
+    name: Mobile compatibility and TypeScript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install mobile dependencies
+        run: npm install
+      - name: Verify Expo SDK compatibility
+        run: npx expo install --check
+      - name: Typecheck mobile app
+        run: npm run typecheck
+
+  api:
+    name: API TypeScript
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install API dependencies
+        run: npm install
+      - name: Typecheck API
+        run: npm run typecheck
