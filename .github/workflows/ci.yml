@@ -23,7 +23,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install mobile dependencies
         run: npm install
       - name: Verify Expo SDK compatibility
@@ -42,8 +41,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
       - name: Install API dependencies
         run: npm install
       - name: Typecheck API
