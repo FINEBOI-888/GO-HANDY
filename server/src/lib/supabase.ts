@@ -14,8 +14,22 @@ export async function verifyUser(accessToken: string) {
   return data.user;
 }
 
-export async function isAdmin(userId: string) {
-  const { data, error } = await supabaseAdmin.from('profiles').select('role').eq('id', userId).maybeSingle();
+export type AppRole = 'customer' | 'provider' | 'admin';
+
+export async function getUserRole(userId: string): Promise<AppRole | null> {
+  const { data, error } = await supabaseAdmin
+    .from('profiles')
+    .select('role')
+    .eq('id', userId)
+    .maybeSingle();
+
   if (error) throw error;
-  return data?.role === 'admin';
+  if (data?.role === 'customer' || data?.role === 'provider' || data?.role === 'admin') {
+    return data.role;
+  }
+  return null;
+}
+
+export async function isAdmin(userId: string) {
+  return (await getUserRole(userId)) === 'admin';
 }
