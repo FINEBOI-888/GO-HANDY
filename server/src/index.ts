@@ -3,7 +3,7 @@ import express, { type Request, type Response } from 'express';
 import { z } from 'zod';
 import { runAgent } from './agents/orchestrator.js';
 import { agents, type AgentName } from './agents/registry.js';
-import { isAdmin, supabaseAdmin, verifyUser } from './lib/supabase.js';
+import { getUserRole, isAdmin, supabaseAdmin, verifyUser } from './lib/supabase.js';
 
 const app = express();
 app.use(express.json({ limit: '32kb' }));
@@ -121,19 +121,53 @@ const requestSchema = z.object({
   agent: z.enum(['customer_assistant','provider_matching','booking','customer_support','provider_onboarding','trust_safety','admin_intelligence','product_manager','quality_assurance','orchestrator','marketing_growth','sales_partnerships']),
   message: z.string().trim().min(1).max(6000),
 });
+const agentPermissions: Record<AgentName, readonly ('customer' | 'provider' | 'admin')[]> = {
+  orchestrator: ['customer', 'provider', 'admin'],
+  product_manager: ['admin'],
+  customer_assistant: ['customer', 'admin'],
+  provider_matching: ['customer', 'admin'],
+  booking: ['customer', 'provider', 'admin'],
+  customer_support: ['customer', 'provider', 'admin'],
+  provider_onboarding: ['provider', 'admin'],
+  trust_safety: ['admin'],
+  admin_intelligence: ['admin'],
+  quality_assurance: ['admin'],
+  marketing_growth: ['admin'],
+  sales_partnerships: ['admin'],
+};
+
 app.post('/ai/message', async (req, res) => {
-  const token = (req.header('authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!token) return res.status(401).json({ error: 'Sign in is required.' });
-  const user = await verifyUser(token);
-  if (!user) return res.status(401).json({ error: 'Your session is invalid or expired.' });
-  const parsed = requestSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: 'Invalid request', details: parsed.error.flatten() });
   try {
-    const result = await runAgent(parsed.data.agent as AgentName, parsed.data.message, user.id);
+    const token = (req.header('authorization') || '').match(/^Bearer\\s+(.+)$/i)?.[1];
+    if (!token) {
+      return res.status(401).json({ error: 'Sign in is required.' });
+    }
+
+    const user = await verifyUser(token);
+    if (!user) {
+      return res.status(401).json({ error: 'Your session is invalid or expired.' });
+    }
+
+    const parsed = requestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid request', details: parsed.error.flatten() });
+    }
+
+    const role = await getUserRole(user.id);
+    if (!role) {
+      return res.status(403).json({ error: 'An active customer, provider, or administrator profile is required.' });
+    }
+
+    const requestedAgent = parsed.data.agent as AgentName;
+    if (!agentPermissions[requestedAgent].includes(role)) {
+      return res.status(403).json({ error: 'Your account role is not permitted to use this AI agent.' });
+    }
+
+    const result = await runAgent(requestedAgent, parsed.data.message, user.id);
     return res.json(result);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unexpected server error';
-    return res.status(503).json({ error: message });
+    console.error('AI message request failed:', error);
+    return res.status(500).json({ error: 'The AI request could not be completed.' });
   }
 });
 
