@@ -138,7 +138,7 @@ const agentPermissions: Record<AgentName, readonly ('customer' | 'provider' | 'a
 
 app.post('/ai/message', async (req, res) => {
   try {
-    const token = (req.header('authorization') || '').match(/^Bearer\\s+(.+)$/i)?.[1];
+    const token = (req.header('authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
     if (!token) {
       return res.status(401).json({ error: 'Sign in is required.' });
     }
