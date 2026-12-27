@@ -8,6 +8,7 @@ on:
       - feature/go-handy-operations-and-ai-office
       - feature/inline-booking-match-and-auth-fix
       - feature/premium-living-home-experience
+      - feature/animated-inline-booking-match
   push:
     branches:
       - feature/artisan-booking-flow
@@ -43,6 +44,9 @@ jobs:
       - name: Typecheck API server
         working-directory: server
         run: npm run typecheck
+      - name: Build API server
+        working-directory: server
+        run: npm run build
       - name: Audit API server production dependencies
         working-directory: server
         continue-on-error: true
