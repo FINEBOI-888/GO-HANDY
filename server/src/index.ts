@@ -3,7 +3,7 @@ import express, { type Request, type Response } from 'express';
 import { z } from 'zod';
 import { runAgent } from './agents/orchestrator.js';
 import { agents, type AgentName } from './agents/registry.js';
-import { isAdmin, supabaseAdmin, verifyUser } from './lib/supabase.js';
+import { getUserRole, isAdmin, supabaseAdmin, verifyUser } from './lib/supabase.js';
 
 const app = express();
 app.use(express.json({ limit: '32kb' }));
@@ -129,7 +129,29 @@ app.post('/ai/message', async (req, res) => {
   const parsed = requestSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid request', details: parsed.error.flatten() });
   try {
-    const result = await runAgent(parsed.data.agent as AgentName, parsed.data.message, user.id);
+    const role = await getUserRole(user.id);
+    if (!role) return res.status(403).json({ error: 'Your account role is not configured for Go Handy AI access.' });
+
+    const adminOnlyAgents: AgentName[] = [
+      'orchestrator', 'product_manager', 'trust_safety', 'admin_intelligence',
+      'quality_assurance', 'marketing_growth', 'sales_partnerships',
+    ];
+    const customerAgents: AgentName[] = [
+      'customer_assistant', 'provider_matching', 'booking', 'customer_support',
+    ];
+    const providerAgents: AgentName[] = [
+      'booking', 'customer_support', 'provider_onboarding',
+    ];
+
+    const requestedAgent = parsed.data.agent as AgentName;
+    const permitted = role === 'admin'
+      || (role === 'customer' && customerAgents.includes(requestedAgent))
+      || (role === 'provider' && providerAgents.includes(requestedAgent));
+    if (!permitted || (adminOnlyAgents.includes(requestedAgent) && role !== 'admin')) {
+      return res.status(403).json({ error: 'Your account role is not authorised to use this AI agent.' });
+    }
+
+    const result = await runAgent(requestedAgent, parsed.data.message, user.id);
     return res.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unexpected server error';
