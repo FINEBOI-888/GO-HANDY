@@ -4,9 +4,10 @@ import { z } from 'zod';
 import { runAgent } from './agents/orchestrator.js';
 import { agents, type AgentName } from './agents/registry.js';
 import { isAdmin, supabaseAdmin, verifyUser } from './lib/supabase.js';
+import paymentRoutes from './payments.js';
 
 const app = express();
-app.use(express.json({ limit: '32kb' }));
+app.use(express.json({ limit: '32kb', verify: (req, _res, buffer) => { (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer); } }));
 
 const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
 app.use((req, res, next) => {
@@ -20,6 +21,8 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
+
+app.use('/payments', paymentRoutes);
 
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'go-handy-api' }));
 app.get('/agents', (_req, res) => res.json(Object.values(agents).map(({ name, purpose, requiresHumanApproval }) => ({ name, purpose, requiresHumanApproval }))));
