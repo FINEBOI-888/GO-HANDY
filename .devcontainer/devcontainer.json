@@ -2,22 +2,12 @@
   "name": "Go Handy Expo Web + Local Supabase",
   "image": "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm",
   "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {}
   },
   "privileged": true,
   "init": true,
   "postCreateCommand": "npm install",
-  "forwardPorts": [
-    8081,
-    54321,
-    54322,
-    54323,
-    54324,
-    54327,
-    54328,
-    54329,
-    54332
-  ],
+  "forwardPorts": [8081, 54321, 54322, 54323, 54324, 54327, 54328, 54329, 54332],
   "portsAttributes": {
     "8081": {
       "label": "Go Handy web preview",
@@ -35,9 +25,7 @@
   },
   "customizations": {
     "vscode": {
-      "extensions": [
-        "expo.vscode-expo-tools"
-      ]
+      "extensions": ["expo.vscode-expo-tools"]
     }
   }
 }
