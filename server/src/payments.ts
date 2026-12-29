@@ -140,7 +140,13 @@ router.post('/service/:bookingId/confirm-completion', async (req, res) => {
     if (!payment || payment.status !== 'paid') return res.status(409).json({ error: 'A verified service payment is required.' });
     const { error: completionError } = await supabaseAdmin.rpc('confirm_booking_completion_for_customer',{p_booking_id:bookingId,p_customer_id:user.id});
     if (completionError) throw completionError;
-    const { data: payout, error: payoutError } = await supabaseAdmin.rpc('claim_service_payout',{p_booking_id:bookingId});
+    const { data: held, error: heldError } = await supabaseAdmin.from('service_payouts').select('provider_id,status,amount_kobo').eq('booking_id',bookingId).maybeSingle();
+    if (heldError) throw heldError;
+    if (!held) return res.status(409).json({error:'No payout record exists for this booking.'});
+    const { data: account, error: accountError } = await supabaseAdmin.from('provider_payout_accounts').select('paystack_recipient_code').eq('provider_id',held.provider_id).maybeSingle();
+    if (accountError) throw accountError;
+    if (!account) return res.status(409).json({error:'Artisan must register a verified payout account before payout.'});
+    const { data: payout, error: payoutError } = await supabaseAdmin.rpc('claim_service_payout_after_completion',{p_booking_id:bookingId});
     if (payoutError) throw payoutError;
     const claimed = Array.isArray(payout) ? payout[0] : null;
     if (!claimed) {
@@ -148,9 +154,6 @@ router.post('/service/:bookingId/confirm-completion', async (req, res) => {
       if (currentError) throw currentError;
       return res.status(202).json({bookingStatus:'completed',payoutStatus:current?.status || 'held',payoutAmountKobo:current?.amount_kobo || payment.partner_net_kobo});
     }
-    const { data: account, error: accountError } = await supabaseAdmin.from('provider_payout_accounts').select('paystack_recipient_code').eq('provider_id',claimed.provider_id).maybeSingle();
-    if (accountError) throw accountError;
-    if (!account) { await supabaseAdmin.rpc('record_service_payout_result',{p_booking_id:bookingId,p_status:'failed',p_failure_reason:'No verified payout recipient'}); return res.status(409).json({error:'Artisan must register a verified payout account before payout.'}); }
     try {
       const transfer = await requestPaystack<{transfer_code?:string;status:string}>('/transfer',{method:'POST',body:JSON.stringify({source:'balance',amount:claimed.amount_kobo,recipient:account.paystack_recipient_code,reference:claimed.transfer_reference,reason:'Go Handy artisan payout for booking '+bookingId,currency:'NGN'})});
       const status = transfer.status === 'success' ? 'success' : 'pending';
