@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { supabase } from '../src/lib/supabase';
 import { getAccountHomeRoute } from '../src/lib/account';
 
-const GUEST_ROUTES = new Set(['/', '/index', '/login', '/home', '/explore', '/marketplace']);
+const GUEST_ROUTES = new Set(['/', '/index', '/login', '/home', '/explore', '/marketplace', '/auth/callback']);
 
 export default function RootLayout() {
   const router = useRouter();
@@ -49,7 +49,7 @@ export default function RootLayout() {
 
     const enforceAccess = async () => {
       const { data, error } = await supabase!.auth.getSession();
-      if (!active || error) return;
+      if (!active || error || pathname === '/auth/callback') return;
       if (!data.session) {
         if (!GUEST_ROUTES.has(pathname)) router.replace('/login');
         return;
@@ -59,8 +59,8 @@ export default function RootLayout() {
 
     void enforceAccess();
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!active) return;
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active || pathname === '/auth/callback' || event === 'PASSWORD_RECOVERY') return;
       if (!session) {
         if (!GUEST_ROUTES.has(pathname)) router.replace('/login');
         return;

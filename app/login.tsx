@@ -3,6 +3,7 @@ import { router, type Href } from 'expo-router';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { supabase } from '../src/lib/supabase';
+import { getAuthRedirectUrl, isLoopbackAuthRedirect } from '../src/lib/auth-redirect';
 import { getAccountHomeRoute } from '../src/lib/account';
 
 const GREEN = '#075B3B', DARK = '#12372B', ORANGE = '#F58A24';
@@ -20,6 +21,7 @@ export default function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [needsConfirmation, setNeedsConfirmation] = useState(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -27,7 +29,7 @@ export default function LoginScreen() {
       if (event === 'PASSWORD_RECOVERY') {
         setRecovery(true);
         setMode('login');
-        setMessage('Choose a new password for your Go Handy administrator account.');
+        setMessage('Choose a new password for your Go Handy account.');
         setError('');
       }
     });
@@ -37,6 +39,7 @@ export default function LoginScreen() {
   const submit = async () => {
     setMessage('');
     setError('');
+    setNeedsConfirmation(false);
     if (!supabase) {
       setError('Authentication is not configured yet. Add your Supabase project URL and anon key to the Codespaces environment.');
       return;
@@ -68,12 +71,26 @@ export default function LoginScreen() {
           router.replace(destination as Href);
         }
       } else if (mode === 'register') {
+        const emailRedirectTo = getAuthRedirectUrl();
+        if (Platform.OS === 'web' && isLoopbackAuthRedirect(emailRedirectTo)) {
+          setError('This Go Handy tab is using localhost. Open the app from your Codespaces Ports tab using its forwarded HTTPS address, then create your account again so the email link can return to Go Handy.');
+          return;
+        }
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: email.trim().toLowerCase(),
           password,
-          options: { data: { full_name: name.trim(), role } },
+          options: {
+            data: { full_name: name.trim(), role },
+            ...(emailRedirectTo ? { emailRedirectTo } : {}),
+          },
         });
         if (signUpError) throw signUpError;
+
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setMode('login');
+          setError('An account with this email already exists. Sign in with your password, or use Forgot password after email delivery is available. Creating the same account again will not reset its password.');
+          return;
+        }
 
         if (data.session && data.user) {
           // Database policy keeps new accounts as customers until provider review is approved.
@@ -118,8 +135,50 @@ export default function LoginScreen() {
     } catch (e) {
       const raw = e instanceof Error ? e.message : 'Something went wrong. Please try again.';
       const lower = raw.toLowerCase();
+      setNeedsConfirmation(lower.includes('email not confirmed'));
       setError(lower.includes('rate limit') || lower.includes('too many requests')
-        ? 'Supabase has temporarily limited email requests. Please stop retrying for now; repeated attempts will extend the wait. Email delivery will improve once Go Handy’s custom SMTP domain is verified.'
+        ? 'Supabase’s shared test email service allows only 2 emails per hour across the whole project. Please stop retrying for now. A custom SMTP sender can raise this limit; Go Handy does not need to own a domain.'
+        : lower.includes('email not confirmed')
+          ? 'This account has not confirmed its email address yet. Use the button below to request a new confirmation email, then open that link before signing in.'
+          : lower.includes('invalid login credentials')
+            ? 'The email or password did not match. Check the email address, or use Forgot password to set a fresh password.'
+            : raw);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resendConfirmation = async () => {
+    setError('');
+    setMessage('');
+    if (!supabase) {
+      setError('Authentication is not configured yet.');
+      return;
+    }
+    if (!email.trim()) {
+      setError('Enter the email address you used to create the account.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const redirectTo = getAuthRedirectUrl();
+      if (Platform.OS === 'web' && isLoopbackAuthRedirect(redirectTo)) {
+        setError('This Go Handy tab is using localhost. Open the app from your Codespaces Ports tab using its forwarded HTTPS address, then request a new confirmation email.');
+        return;
+      }
+      const { error: resendError } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim().toLowerCase(),
+        ...(redirectTo ? { options: { emailRedirectTo: redirectTo } } : {}),
+      });
+      if (resendError) throw resendError;
+      setNeedsConfirmation(false);
+      setMessage('A new confirmation email has been requested. Check your inbox and spam folder before trying to sign in.');
+    } catch (error) {
+      const raw = error instanceof Error ? error.message : 'Could not resend the confirmation email.';
+      const lower = raw.toLowerCase();
+      setError(lower.includes('rate limit') || lower.includes('too many requests')
+        ? 'Supabase’s shared test email service allows only 2 emails per hour across the whole project. Stop retrying for now; custom SMTP is needed for reliable confirmation emails.'
         : raw);
     } finally {
       setBusy(false);
@@ -139,14 +198,18 @@ export default function LoginScreen() {
     }
     setBusy(true);
     try {
-      const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
+      const redirectTo = getAuthRedirectUrl('recovery');
+      if (Platform.OS === 'web' && isLoopbackAuthRedirect(redirectTo)) {
+        setError('This Go Handy tab is using localhost. A password-reset email would send you back to an unreachable localhost page. Open Go Handy from your Codespaces Ports tab using its forwarded HTTPS address, then request a fresh reset link.');
+        return;
+      }
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
         ...(redirectTo ? { redirectTo } : {}),
       });
       if (resetError) {
         const lower = resetError.message.toLowerCase();
         setError(lower.includes('rate limit') || lower.includes('too many requests')
-          ? 'Supabase has temporarily limited password-reset emails. Please do not keep retrying. We need to finish configuring Go Handy’s custom email delivery before recovery can work reliably.'
+          ? 'Supabase’s shared test email service has reached its project limit of 2 emails per hour. Please do not keep retrying. We can connect a verified Gmail SMTP sender for testing; Go Handy does not need its own domain for that.'
           : resetError.message);
       } else {
         setMessage('If an account exists for that email, a password-reset link has been requested. Check your inbox and spam folder.');
@@ -184,6 +247,7 @@ export default function LoginScreen() {
         <View style={s.field}><Feather name="lock" size={17} color="#8A9991"/><TextInput value={password} onChangeText={setPassword} placeholder="At least 8 characters" placeholderTextColor="#9AA69F" secureTextEntry={!showPassword} autoCapitalize="none" style={s.input}/><Pressable onPress={()=>setShowPassword(!showPassword)}><Feather name={showPassword?'eye-off':'eye'} size={17} color="#8A9991"/></Pressable></View>
         {mode==='login' && !recovery && <Pressable style={s.forgot} onPress={resetPassword}><Text style={s.forgotText}>Forgot password?</Text></Pressable>}
         {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
+        {needsConfirmation && <Pressable disabled={busy} style={s.forgot} onPress={resendConfirmation}><Text style={s.forgotText}>Resend confirmation email</Text></Pressable>}
         {!!message && <Text accessibilityRole="alert" style={s.message}>{message}</Text>}
         <Pressable disabled={busy} style={[s.primary,busy&&{opacity:0.65}]} onPress={submit}>
           {busy ? <ActivityIndicator color={DARK}/> : <><Text style={s.primaryText}>{recovery?'Update password':mode==='login'?'Log in':'Create account'}</Text><Feather name="arrow-right" size={17} color={DARK}/></>}
