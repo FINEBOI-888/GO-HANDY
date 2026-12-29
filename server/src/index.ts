@@ -3,7 +3,8 @@ import express, { type Request, type Response } from 'express';
 import { z } from 'zod';
 import { runAgent } from './agents/orchestrator.js';
 import { agents, type AgentName } from './agents/registry.js';
-import { isAdmin, supabaseAdmin, verifyUser } from './lib/supabase.js';
+import { canAccessAgent, getAccessibleAgents } from './lib/agent-access.js';
+import { getUserRole, isAdmin, supabaseAdmin, verifyUser } from './lib/supabase.js';
 
 const app = express();
 app.use(express.json({ limit: '32kb' }));
@@ -33,6 +34,20 @@ async function adminUser(req: Request, res: Response) {
   if (!(await isAdmin(user.id))) { res.status(403).json({ error: 'Administrator access is required.' }); return null; }
   return user;
 }
+
+app.get('/ai/permissions', async (req, res) => {
+  const token = (req.header('authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) return res.status(401).json({ error: 'Sign in is required.' });
+  const user = await verifyUser(token);
+  if (!user) return res.status(401).json({ error: 'Your session is invalid or expired. Please sign in again.' });
+  try {
+    const role = await getUserRole(user.id);
+    if (!role) return res.status(403).json({ error: 'Your account role is not configured for Go Handy AI access.' });
+    return res.json({ role, agents: getAccessibleAgents(role) });
+  } catch {
+    return res.status(503).json({ error: 'Could not verify your Go Handy permissions.' });
+  }
+});
 
 app.get('/admin/agent-tasks', async (req, res) => {
   try {
@@ -129,7 +144,15 @@ app.post('/ai/message', async (req, res) => {
   const parsed = requestSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid request', details: parsed.error.flatten() });
   try {
-    const result = await runAgent(parsed.data.agent as AgentName, parsed.data.message, user.id);
+    const role = await getUserRole(user.id);
+    if (!role) return res.status(403).json({ error: 'Your account role is not configured for Go Handy AI access.' });
+
+    const requestedAgent = parsed.data.agent as AgentName;
+    if (!canAccessAgent(role, requestedAgent)) {
+      return res.status(403).json({ error: 'Your account role is not authorised to use this AI agent.' });
+    }
+
+    const result = await runAgent(requestedAgent, parsed.data.message, user.id);
     return res.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unexpected server error';
