@@ -113,15 +113,40 @@ router.post('/webhook', async (req: RawRequest, res) => {
 });
 
 router.post('/service/:bookingId/confirm-completion', async (req, res) => {
-  try { const user = await userFor(req, res); if (!user) return; const id = String(req.params.bookingId || '');
-    const { data: booking, error } = await supabaseAdmin.from('bookings').select('id,status,provider_id').eq('id', id).eq('customer_id', user.id).maybeSingle(); if (error) throw error;
-    if (!booking || !booking.provider_id) return res.status(404).json({ error: 'Booking not found.' }); if (booking.status === 'disputed') return res.status(409).json({ error: 'Dispute blocks payout.' });
-    const { data: payment, error: paymentError } = await supabaseAdmin.from('payments').select('id,status,partner_net_kobo').eq('booking_id', id).eq('payment_kind', 'service').maybeSingle(); if (paymentError) throw paymentError;
+  try {
+    const user = await userFor(req, res); if (!user) return;
+    const bookingId = String(req.params.bookingId || '');
+    const { data: booking, error } = await supabaseAdmin.from('bookings').select('id,provider_id,status').eq('id',bookingId).eq('customer_id',user.id).maybeSingle();
+    if (error) throw error;
+    if (!booking || !booking.provider_id) return res.status(404).json({ error: 'Booking not found.' });
+    if (booking.status === 'disputed') return res.status(409).json({ error: 'A dispute blocks payout.' });
+    const { data: payment, error: paymentError } = await supabaseAdmin.from('payments').select('id,status,partner_net_kobo').eq('booking_id',bookingId).eq('payment_kind','service').maybeSingle();
+    if (paymentError) throw paymentError;
     if (!payment || payment.status !== 'paid') return res.status(409).json({ error: 'A verified service payment is required.' });
-    const { error: completionError } = await supabaseAdmin.rpc('confirm_booking_completion', { p_booking_id: id }); if (completionError) throw completionError;
-    const { data: payout, error: payoutError } = await supabaseAdmin.from('service_payouts').select('status,amount_kobo').eq('booking_id', id).maybeSingle(); if (payoutError) throw payoutError;
-    return res.status(202).json({ bookingStatus: 'completed', payoutStatus: payout?.status || 'held', payoutAmountKobo: payout?.amount_kobo || payment.partner_net_kobo, message: 'Completion confirmed. The artisan payout is recorded separately and remains held until the verified payout-account and transfer workflow is enabled.' });
-  } catch (e) { return res.status(400).json({ error: e instanceof Error ? e.message : 'Completion confirmation failed.' }); }
+    const { error: completionError } = await supabaseAdmin.rpc('confirm_booking_completion_for_customer',{p_booking_id:bookingId,p_customer_id:user.id});
+    if (completionError) throw completionError;
+    const { data: payout, error: payoutError } = await supabaseAdmin.rpc('claim_service_payout',{p_booking_id:bookingId});
+    if (payoutError) throw payoutError;
+    const claimed = Array.isArray(payout) ? payout[0] : null;
+    if (!claimed) {
+      const { data: current, error: currentError } = await supabaseAdmin.from('service_payouts').select('status,amount_kobo').eq('booking_id',bookingId).maybeSingle();
+      if (currentError) throw currentError;
+      return res.status(202).json({bookingStatus:'completed',payoutStatus:current?.status || 'held',payoutAmountKobo:current?.amount_kobo || payment.partner_net_kobo});
+    }
+    const { data: account, error: accountError } = await supabaseAdmin.from('provider_payout_accounts').select('paystack_recipient_code').eq('provider_id',claimed.provider_id).maybeSingle();
+    if (accountError) throw accountError;
+    if (!account) { await supabaseAdmin.rpc('record_service_payout_result',{p_booking_id:bookingId,p_status:'failed',p_failure_reason:'No verified payout recipient'}); return res.status(409).json({error:'Artisan must register a verified payout account before payout.'}); }
+    try {
+      const transfer = await requestPaystack<{transfer_code?:string;status:string}>('/transfer',{method:'POST',body:JSON.stringify({source:'balance',amount:claimed.amount_kobo,recipient:account.paystack_recipient_code,reference:claimed.transfer_reference,reason:'Go Handy artisan payout for booking '+bookingId,currency:'NGN'})});
+      const status = transfer.status === 'success' ? 'success' : 'pending';
+      const {error:recordError}=await supabaseAdmin.rpc('record_service_payout_result',{p_booking_id:bookingId,p_status:status,p_transfer_code:transfer.transfer_code || null});
+      if(recordError) throw recordError;
+      return res.status(202).json({bookingStatus:'completed',payoutStatus:status,payoutAmountKobo:claimed.amount_kobo});
+    } catch (transferError) {
+      // A timeout may occur after Paystack accepted the transfer. Leave processing for webhook/status reconciliation; never issue a new reference automatically.
+      return res.status(202).json({bookingStatus:'completed',payoutStatus:'processing',message:'Transfer outcome is being reconciled. No automatic retry was issued.'});
+    }
+  } catch(e) { return res.status(400).json({error:e instanceof Error?e.message:'Could not confirm completion and initiate payout.'}); }
 });
 
 export default router;
