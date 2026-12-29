@@ -87,7 +87,27 @@ router.post('/webhook', async (req: RawRequest, res) => {
   try { const raw = req.rawBody; const signature = req.header('x-paystack-signature'); if (!raw || !signature) return res.sendStatus(401);
     const digest = crypto.createHmac('sha512', secret()).update(raw).digest('hex'); const a = Buffer.from(digest, 'hex'); const b = Buffer.from(signature, 'hex'); if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.sendStatus(401);
     const event = req.body as { event?: string; data?: { reference?: string } };
-    if (event.event === 'charge.success' && event.data?.reference) { const ref = event.data.reference; const tx = await requestPaystack<Tx>('/transaction/verify/' + encodeURIComponent(ref), { method: 'GET' }); await verifyAndApply(ref, tx); }
+    const reference = String(event.data?.reference || '');
+    if (event.event === 'charge.success' && reference) {
+      const tx = await requestPaystack<Tx>('/transaction/verify/' + encodeURIComponent(reference), { method: 'GET' });
+      await verifyAndApply(reference, tx);
+    } else if (['transfer.success','transfer.failed','transfer.reversed'].includes(String(event.event)) && reference) {
+      const status = event.event === 'transfer.success' ? 'success' : event.event === 'transfer.reversed' ? 'reversed' : 'failed';
+      const { error } = await supabaseAdmin.from('service_payouts').update({
+        status, transfer_code: String(event.data?.transfer_code || '') || null,
+        failure_reason: status === 'failed' ? 'Paystack reported transfer failure' : null,
+        settled_at: status === 'success' ? new Date().toISOString() : null,
+        updated_at: new Date().toISOString(),
+      }).eq('transfer_reference', reference);
+      if (error) throw error;
+    } else if (event.event === 'charge.dispute.create' && reference) {
+      const { data: payment, error } = await supabaseAdmin.from('payments').select('booking_id').eq('provider_reference', reference).maybeSingle();
+      if (error) throw error;
+      if (payment?.booking_id) {
+        const { error: disputeError } = await supabaseAdmin.from('bookings').update({ status: 'disputed', updated_at: new Date().toISOString() }).eq('id', payment.booking_id).in('status', ['accepted','in_progress','completed']);
+        if (disputeError) throw disputeError;
+      }
+    }
     return res.sendStatus(200);
   } catch (e) { return res.status(500).send(e instanceof Error ? e.message : 'Webhook failed.'); }
 });
