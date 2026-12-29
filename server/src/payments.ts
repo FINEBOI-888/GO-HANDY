@@ -113,6 +113,20 @@ router.post('/webhook', async (req: RawRequest, res) => {
   } catch (e) { return res.status(500).send(e instanceof Error ? e.message : 'Webhook failed.'); }
 });
 
+router.post('/service/payout-account', async (req,res) => {
+  try {
+    const user=await userFor(req,res); if(!user) return;
+    const input=z.object({bankCode:z.string().trim().min(2).max(20),accountNumber:z.string().regex(/^\\d{10}$/)}).safeParse(req.body);
+    if(!input.success) return res.status(400).json({error:'Enter a valid bank code and ten-digit account number.'});
+    const {data:profile,error:profileError}=await supabaseAdmin.from('profiles').select('full_name,role,provider_status').eq('id',user.id).maybeSingle();
+    if(profileError) throw profileError;
+    if(!profile || profile.role!=='provider' || profile.provider_status!=='approved') return res.status(403).json({error:'Only approved artisans can register payout accounts.'});
+    const recipient=await requestPaystack<{recipient_code:string;name:string;details?:{bank_name?:string}}>('/transferrecipient',{method:'POST',body:JSON.stringify({type:'nuban',name:profile.full_name || user.email || 'Go Handy artisan',account_number:input.data.accountNumber,bank_code:input.data.bankCode,currency:'NGN'})});
+    const {error}=await supabaseAdmin.from('provider_payout_accounts').upsert({provider_id:user.id,paystack_recipient_code:recipient.recipient_code,verified_account_name:recipient.name,bank_name:recipient.details?.bank_name || 'Verified Nigerian bank',account_number_last4:input.data.accountNumber.slice(-4),updated_at:new Date().toISOString()});
+    if(error) throw error;
+    return res.status(201).json({verifiedAccountName:recipient.name,bankName:recipient.details?.bank_name || null,accountNumberLast4:input.data.accountNumber.slice(-4)});
+  } catch(e) { return res.status(400).json({error:e instanceof Error?e.message:'Could not register payout account.'}); }
+});
 router.post('/service/:bookingId/confirm-completion', async (req, res) => {
   try {
     const user = await userFor(req, res); if (!user) return;
