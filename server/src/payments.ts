@@ -86,7 +86,7 @@ router.post('/verify/:reference', async (req, res) => {
 router.post('/webhook', async (req: RawRequest, res) => {
   try { const raw = req.rawBody; const signature = req.header('x-paystack-signature'); if (!raw || !signature) return res.sendStatus(401);
     const digest = crypto.createHmac('sha512', secret()).update(raw).digest('hex'); const a = Buffer.from(digest, 'hex'); const b = Buffer.from(signature, 'hex'); if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.sendStatus(401);
-    const event = req.body as { event?: string; data?: { reference?: string } };
+    const event = req.body as { event?: string; data?: Record<string, unknown> };
     const reference = String(event.data?.reference || '');
     if (event.event === 'charge.success' && reference) {
       const tx = await requestPaystack<Tx>('/transaction/verify/' + encodeURIComponent(reference), { method: 'GET' });
