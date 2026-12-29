@@ -34,9 +34,10 @@ async function verifyAndApply(reference: string, tx: Tx) {
   const { data: p, error } = await supabaseAdmin.from('payments').select('*').eq('provider_reference', reference).maybeSingle();
   if (error) throw error; if (!p) throw new Error('Unknown payment reference');
   if (tx.status !== 'success' || tx.reference !== reference || tx.amount !== p.amount_kobo || tx.currency !== 'NGN') throw new Error('Verified transaction does not match the expected payment');
-  if (p.status === 'paid') return p;
+  if (p.status !== 'paid') {
   const { error: updateError } = await supabaseAdmin.from('payments').update({ status: 'paid', provider_transaction_id: String(tx.id), provider_payload: tx, paid_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', p.id).neq('status', 'paid');
   if (updateError) throw updateError;
+  }
   if (p.payment_kind === 'materials' && p.order_id) { const result = await supabaseAdmin.from('marketplace_orders').update({ status: 'paid', updated_at: new Date().toISOString() }).eq('id', p.order_id); if (result.error) throw result.error; }
   if (p.payment_kind === 'service' && p.booking_id) { const result = await supabaseAdmin.from('bookings').update({ status: 'in_progress', updated_at: new Date().toISOString() }).eq('id', p.booking_id).eq('status', 'accepted'); if (result.error) throw result.error; }
   return p;
