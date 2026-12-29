@@ -27,7 +27,7 @@ app.get('/agents', (_req, res) => res.json(Object.values(agents).map(({ name, pu
 
 async function adminUser(req: Request, res: Response) {
   const authorization = req.header('authorization') || '';
-  const token = authorization.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) { res.status(401).json({ error: 'Sign in is required.' }); return null; }
   const user = await verifyUser(token);
   if (!user) { res.status(401).json({ error: 'Your session is invalid or expired. Please sign in again.' }); return null; }
@@ -36,7 +36,7 @@ async function adminUser(req: Request, res: Response) {
 }
 
 app.get('/ai/permissions', async (req, res) => {
-  const token = (req.header('authorization') || '').match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = (req.header('authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return res.status(401).json({ error: 'Sign in is required.' });
   const user = await verifyUser(token);
   if (!user) return res.status(401).json({ error: 'Your session is invalid or expired. Please sign in again.' });
@@ -137,7 +137,7 @@ const requestSchema = z.object({
   message: z.string().trim().min(1).max(6000),
 });
 app.post('/ai/message', async (req, res) => {
-  const token = (req.header('authorization') || '').match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = (req.header('authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return res.status(401).json({ error: 'Sign in is required.' });
   const user = await verifyUser(token);
   if (!user) return res.status(401).json({ error: 'Your session is invalid or expired.' });
