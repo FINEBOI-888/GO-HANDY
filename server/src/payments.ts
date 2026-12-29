@@ -46,7 +46,7 @@ router.post('/service/initialize', async (req, res) => {
   try { const user = await userFor(req, res); if (!user) return;
     const input = z.object({ bookingId: z.string().uuid() }).safeParse(req.body); if (!input.success) return res.status(400).json({ error: 'A valid booking ID is required.' });
     const { data: booking, error } = await supabaseAdmin.from('bookings').select('id,customer_id,provider_id,status,quote_amount_ngn,quote_approved_at').eq('id', input.data.bookingId).eq('customer_id', user.id).maybeSingle();
-    if (error) throw error; if (!booking || !booking.provider_id || !booking.quote_approved_at || booking.status !== 'accepted' || Number(booking.quote_amount_ngn) <= 0) return res.status(409).json({ error: 'Only your assigned booking with an approved quotation can be paid.' });
+    if (error) throw error; if (!booking || !booking.provider_id || !booking.quote_approved_at || !['accepted','in_progress'].includes(booking.status) || Number(booking.quote_amount_ngn) <= 0) return res.status(409).json({ error: 'Only your assigned booking with an approved quotation can be paid.' });
     const existing = await supabaseAdmin.from('payments').select('status,provider_reference,authorization_url').eq('booking_id', booking.id).eq('payment_kind', 'service').maybeSingle(); if (existing.error) throw existing.error;
     if (existing.data?.status === 'paid') return res.status(409).json({ error: 'This booking is already paid.' });
     if (existing.data?.status === 'pending' && existing.data.authorization_url) return res.json({ reference: existing.data.provider_reference, authorizationUrl: existing.data.authorization_url });
